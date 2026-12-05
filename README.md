@@ -17,7 +17,8 @@ Everything is stored on the phone (IndexedDB) and works offline once opened.
 - **Backup to Google Drive**: Settings → Back up now packs everything into one .zip; the share sheet sends it to
   the Drive app. **Restore from a backup file** brings it back on any phone.
 - **Documents** per project: add the design report and drawings (any size the phone has room for) from Files or
-  Google Drive. Stored on the phone for offline use, opened full-screen or handed to another app with **Open in…**.
+  Google Drive. Stored on the phone for offline use. PDFs open in a built-in viewer (pdf.js): scroll all pages, pinch or
+  double-tap to zoom, **Find** to search the text. **Open in…** hands a file to another app.
   Not included in backups; remove old ones to free space.
 - **Settings**: your name, photo size saved.
 
@@ -45,5 +46,7 @@ One-time setup: Settings → Pages → Source: **GitHub Actions**.
 - `css/app.css`: styles (light and dark mode)
 - `js/db.js`: on-device storage and data model
 - `js/app.js`: screens, camera, notes
+- `js/zip.js`, `js/export.js`: Word report, backup and restore
+- `js/pdfviewer.js`, `vendor/pdfjs/`: PDF viewer (pdf.js, Apache-2.0)
 - `sw.js`: offline support and updates
 - `manifest.webmanifest`, `icons/`: home-screen install

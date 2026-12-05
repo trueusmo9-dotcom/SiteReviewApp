@@ -9,7 +9,7 @@
  *
  * Bump CACHE only if you change this file's logic.
  */
-const CACHE = 'site-review-v4';
+const CACHE = 'site-review-v5';
 const SHELL = [
   './',
   'index.html',
@@ -17,7 +17,10 @@ const SHELL = [
   'js/db.js',
   'js/zip.js',
   'js/export.js',
+  'js/pdfviewer.js',
   'js/app.js',
+  'vendor/pdfjs/pdf.min.mjs',
+  'vendor/pdfjs/pdf.worker.min.mjs',
   'manifest.webmanifest',
   'icons/apple-touch-icon.png',
   'icons/icon-192.png',
