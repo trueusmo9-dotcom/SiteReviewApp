@@ -118,3 +118,10 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--brand-2); o
 .toast { position: fixed; left: 50%; top: calc(var(--bar-h) + var(--safe-top) + 12px); transform: translate(-50%, -20px); opacity: 0; z-index: 40;
   background: rgba(0,0,0,.8); color: #fff; padding: 8px 16px; border-radius: 999px; transition: .2s; pointer-events: none; }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+/* Folders */
+.crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 0 4px 10px; font-size: 14px; }
+.crumbs a { color: var(--brand-2); }
+.crumbs a:last-child { color: var(--text); font-weight: 600; }
+.crumbs span { color: var(--muted); }
+.btn.link { background: none; color: var(--brand-2); padding: 8px 4px; min-height: 44px; text-align: left; margin-bottom: 8px; }

@@ -1,15 +1,5 @@
-/* Site Review: main app (screens, camera, notes). No build step; plain JS. */
-const APP_VERSION = '0.1.0';
-
-/* ---------- Defaults (first guesses; editable in Settings) ---------- */
-const DEFAULT_TAGS = [
-  'HVAC', 'Mechanical noise', 'Plumbing', 'Wall assembly', 'Floor/ceiling',
-  'Doors', 'Windows/glazing', 'Penetrations', 'Flanking', 'Acoustic ceiling',
-  'Isolation mounts', 'Electrical', 'Finishes'
-];
-const ITEM_TYPES = ['Observation', 'Deficiency', 'Recommendation', 'Follow-up'];
-const WEIGHTINGS = ['dBA', 'dBC', 'dBZ'];
-const METRICS = ['Leq', 'Lmax', 'L90', 'L10', 'NC', 'RC'];
+/* Site Review: main app (screens, folders, camera, notes). No build step; plain JS. */
+const APP_VERSION = '0.2.0';
 
 /* ---------- Small helpers ---------- */
 const $ = (sel, el = document) => el.querySelector(sel);
@@ -26,6 +16,7 @@ const fmtDate = (d) => {
   return dt.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
 };
 const fmtTime = (t) => new Date(t).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
 // Object URLs for images on the current screen; released on navigation.
 let liveUrls = [];
@@ -44,6 +35,68 @@ function debounce(fn, ms) {
   const d = (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); };
   d.flush = (...a) => { clearTimeout(t); return fn(...a); };
   return d;
+}
+
+/* ---------- Folders (levels > areas, any depth) ---------- */
+// Folders are kept in the order they were created, so you can type levels in building order.
+const byCreated = (a, b) => a.createdAt - b.createdAt;
+
+function childrenOf(folders, parentId) {
+  return folders.filter((f) => (f.parentId || null) === (parentId || null)).sort(byCreated);
+}
+
+function pathOf(folders, id) {
+  const path = [];
+  let f = folders.find((x) => x.id === id);
+  while (f) {
+    path.unshift(f);
+    f = folders.find((x) => x.id === f.parentId);
+  }
+  return path;
+}
+
+const folderLabel = (folders, id) => pathOf(folders, id).map((f) => f.name).join(' › ');
+
+// All ids in a folder's subtree (itself included).
+function subtreeIds(folders, id) {
+  const ids = new Set([id]);
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const f of folders) if (ids.has(f.parentId) && !ids.has(f.id)) { ids.add(f.id); grew = true; }
+  }
+  return ids;
+}
+
+// Flattened tree for drop-downs (shown as full paths, e.g. "L6 › Suite 604")
+function flatTree(folders, parentId = null, depth = 0, out = []) {
+  for (const f of childrenOf(folders, parentId)) {
+    out.push({ id: f.id, name: f.name, depth });
+    flatTree(folders, f.id, depth + 1, out);
+  }
+  return out;
+}
+
+function folderOptions(folders, selected, { none = '— No folder —' } = {}) {
+  return `<option value="">${esc(none)}</option>` + flatTree(folders).map((f) =>
+    `<option value="${f.id}" ${f.id === selected ? 'selected' : ''}>${esc(folderLabel(folders, f.id))}</option>`).join('');
+}
+
+async function newFolder(projectId, parentId) {
+  const folders = await DB.byIndex('folders', 'projectId', projectId);
+  const where = parentId ? `inside ${folderLabel(folders, parentId)}` : 'at the top level';
+  const data = await sheet('New folder', [
+    { name: 'name', label: `Folder name (${where})`, required: true, placeholder: parentId ? 'e.g. Suite 604, Electrical room' : 'e.g. P1, L6, MPH, Roof' },
+  ], 'Add');
+  if (!data || !data.name) return null;
+  return DB.put('folders', { id: DB.uid(), projectId, parentId: parentId || null, name: data.name });
+}
+
+// Breadcrumb: "All folders › L6 › Suite 604", each part a link.
+function crumbs(folders, folderId, base) {
+  const parts = [`<a href="${base}">All folders</a>`];
+  for (const f of pathOf(folders, folderId)) parts.push(`<a href="${base}/${f.id}">${esc(f.name)}</a>`);
+  return `<nav class="crumbs">${parts.join('<span>›</span>')}</nav>`;
 }
 
 /* ---------- Top bar ---------- */
@@ -65,12 +118,11 @@ function sheet(title, fields, okLabel = 'Save') {
   $('#sheetOk').textContent = okLabel;
   $('#sheetBody').innerHTML = fields.map((f) => `
     <label class="field">
-      <span>${esc(f.label)}${f.guess ? ' <em class="guess">draft field</em>' : ''}</span>
+      <span>${esc(f.label)}</span>
       ${f.type === 'textarea'
         ? `<textarea name="${f.name}" rows="3" placeholder="${esc(f.placeholder || '')}">${esc(f.value)}</textarea>`
         : `<input name="${f.name}" type="${f.type || 'text'}" value="${esc(f.value)}"
-             placeholder="${esc(f.placeholder || '')}" ${f.required ? 'required' : ''}
-             autocapitalize="${f.type === 'email' ? 'off' : 'sentences'}">`}
+             placeholder="${esc(f.placeholder || '')}" ${f.required ? 'required' : ''} autocapitalize="sentences">`}
     </label>`).join('');
   return new Promise((resolve) => {
     dlg.onclose = () => {
@@ -85,15 +137,19 @@ function sheet(title, fields, okLabel = 'Save') {
 }
 
 /* ---------- Router ---------- */
-function go(hash) { location.hash = hash; }
+function go(hash) {
+  if (location.hash === hash) route();
+  else location.hash = hash;
+}
 
 async function route() {
   releaseUrls();
   window.scrollTo(0, 0);
-  const [, screen, id] = (location.hash || '#/').split('/');
+  const [, screen, id, sub] = (location.hash || '#/').split('/');
   try {
     if (screen === 'project') await showProject(id);
-    else if (screen === 'visit') await showVisit(id);
+    else if (screen === 'folders') await showFolderSetup(id, sub || null);
+    else if (screen === 'visit') await showVisit(id, sub || null);
     else if (screen === 'photo') await showPhoto(id);
     else if (screen === 'settings') await showSettings();
     else await showProjects();
@@ -129,30 +185,36 @@ async function editProject(p) {
     { name: 'client', label: 'Client', value: p.client },
     { name: 'address', label: 'Site address', value: p.address },
   ]);
-  if (!data) return null;
-  if (!data.name) return null;
+  if (!data || !data.name) return null;
   return DB.put('projects', { ...p, ...data, id: p.id || DB.uid() });
 }
 
-/* ---------- Screen: one project (its site visits) ---------- */
+/* ---------- Screen: one project (folders + site visits) ---------- */
 async function showProject(id) {
   const p = await DB.get('projects', id);
   if (!p) return go('#/');
   setBar({ title: p.name, back: '#/', action: { label: 'Edit', onClick: async () => { if (await editProject(p)) route(); } } });
-  const visits = (await DB.byIndex('visits', 'projectId', id)).sort((a, b) => (b.date || '').localeCompare(a.date || '') || b.createdAt - a.createdAt);
-  const photos = await DB.byIndex('photos', 'projectId', id);
+  const [visitsRaw, photos, folders] = await Promise.all([
+    DB.byIndex('visits', 'projectId', id), DB.byIndex('photos', 'projectId', id), DB.byIndex('folders', 'projectId', id)]);
+  const visits = visitsRaw.sort((a, b) => (b.date || '').localeCompare(a.date || '') || b.createdAt - a.createdAt);
   const count = (vid) => photos.filter((ph) => ph.visitId === vid).length;
+  const top = childrenOf(folders, null).map((f) => f.name);
   view.innerHTML = `
     <section class="card info">
       ${p.number ? `<div><span>Project #</span>${esc(p.number)}</div>` : ''}
       ${p.client ? `<div><span>Client</span>${esc(p.client)}</div>` : ''}
       ${p.address ? `<div><span>Address</span>${esc(p.address)}</div>` : ''}
     </section>
+    <h3 class="section-title">Folders</h3>
+    <ul class="list"><li><a href="#/folders/${id}">
+      <strong>📁 Set up folders</strong>
+      <small>${top.length ? esc(top.join(', ')) : 'Levels and rooms, e.g. P1, L6, MPH, Roof'}</small>
+    </a></li></ul>
     <h3 class="section-title">Site visits</h3>
     ${visits.length ? `<ul class="list">${visits.map((v) => `
       <li><a href="#/visit/${v.id}">
         <strong>${esc(fmtDate(v.date))}${v.purpose ? ' · ' + esc(v.purpose) : ''}</strong>
-        <small>${count(v.id)} photo${count(v.id) === 1 ? '' : 's'}</small>
+        <small>${plural(count(v.id), 'photo')}</small>
       </a></li>`).join('')}</ul>`
     : `<div class="empty"><p>No site visits yet.</p></div>`}
     <button class="btn danger-link" id="delProject">Delete project</button>
@@ -162,7 +224,7 @@ async function showProject(id) {
     if (v) { await DB.put('projects', p); go('#/visit/' + v.id); }
   };
   $('#delProject').onclick = async () => {
-    if (!confirm(`Delete "${p.name}" and all its visits and photos? This cannot be undone.`)) return;
+    if (!confirm(`Delete "${p.name}" and all its folders, visits and photos? This cannot be undone.`)) return;
     await DB.deleteProject(id);
     go('#/');
   };
@@ -171,47 +233,106 @@ async function showProject(id) {
 async function editVisit(v) {
   const data = await sheet(v.id ? 'Edit site visit' : 'New site visit', [
     { name: 'date', label: 'Date', type: 'date', value: v.date, required: true },
-    { name: 'purpose', label: 'Purpose', value: v.purpose, placeholder: 'e.g. Construction review #2', guess: true },
-    { name: 'attendees', label: 'Attendees', value: v.attendees, placeholder: 'Who was on site', guess: true },
-    { name: 'notes', label: 'General notes', type: 'textarea', value: v.notes, guess: true },
+    { name: 'purpose', label: 'Purpose (optional)', value: v.purpose, placeholder: 'e.g. Construction review #2' },
   ], v.id ? 'Save' : 'Start');
   if (!data) return null;
   return DB.put('visits', { ...v, ...data, id: v.id || DB.uid() });
 }
 
-/* ---------- Screen: a site visit (photo grid + camera) ---------- */
-let currentVisit = null;
+/* ---------- Folder list (shared by setup and visit screens) ---------- */
+function folderListHtml(folders, parentId, base, countFor) {
+  const kids = childrenOf(folders, parentId);
+  if (!kids.length) return '';
+  return `<ul class="list folders">${kids.map((f) => {
+    const sub = childrenOf(folders, f.id).length;
+    const meta = [sub ? plural(sub, 'folder') : '', countFor && countFor(f.id) ? plural(countFor(f.id), 'photo') : ''].filter(Boolean).join(' · ');
+    return `<li><a href="${base}/${f.id}"><strong>📁 ${esc(f.name)}</strong>${meta ? `<small>${meta}</small>` : ''}</a></li>`;
+  }).join('')}</ul>`;
+}
 
-async function showVisit(id) {
+async function renameFolder(f) {
+  const data = await sheet('Rename folder', [{ name: 'name', label: 'Folder name', value: f.name, required: true }]);
+  if (!data || !data.name) return false;
+  await DB.put('folders', { ...f, name: data.name });
+  return true;
+}
+
+async function deleteFolder(f) {
+  if (!confirm(`Delete folder "${f.name}"? Its photos and subfolders are kept and move up one level.`)) return false;
+  await DB.deleteFolder(f.id);
+  return true;
+}
+
+/* ---------- Screen: set up folders before the visit ---------- */
+async function showFolderSetup(projectId, folderId) {
+  const p = await DB.get('projects', projectId);
+  if (!p) return go('#/');
+  const folders = await DB.byIndex('folders', 'projectId', projectId);
+  const cur = folders.find((f) => f.id === folderId) || null;
+  const base = '#/folders/' + projectId;
+  setBar({
+    title: cur ? cur.name : 'Folders',
+    back: cur ? (cur.parentId ? `${base}/${cur.parentId}` : base) : '#/project/' + projectId,
+    action: cur ? { label: 'Rename', onClick: async () => { if (await renameFolder(cur)) route(); } } : null,
+  });
+  const list = folderListHtml(folders, folderId, base);
+  view.innerHTML = `
+    ${crumbs(folders, folderId, base)}
+    ${list || `<div class="empty"><p>${cur ? `No folders inside ${esc(cur.name)} yet.` : 'No folders yet.'}</p>
+      <p>${cur ? 'Add areas like Suite 604, Electrical room, Mechanical room.' : 'Add the levels first, like P1, L6, L8, MPH, UMPH, Roof. Then tap a level to add rooms inside it.'}</p></div>`}
+    ${cur ? '<button class="btn danger-link" id="delFolder">Delete this folder</button>' : ''}
+    <div class="bottom-bar"><button class="btn primary big" id="addFolder">+ New folder${cur ? ' in ' + esc(cur.name) : ''}</button></div>`;
+  $('#addFolder').onclick = async () => { if (await newFolder(projectId, folderId)) route(); };
+  if (cur) $('#delFolder').onclick = async () => { if (await deleteFolder(cur)) go(cur.parentId ? `${base}/${cur.parentId}` : base); };
+}
+
+/* ---------- Screen: a site visit, browsing folders (photo grid + camera) ---------- */
+let currentVisit = null;
+let currentFolderId = null;
+
+async function showVisit(id, folderId) {
   const v = await DB.get('visits', id);
   if (!v) return go('#/');
   currentVisit = v;
-  const p = await DB.get('projects', v.projectId);
+  const [p, folders, allPhotos] = await Promise.all([
+    DB.get('projects', v.projectId), DB.byIndex('folders', 'projectId', v.projectId), DB.byIndex('photos', 'visitId', id)]);
+  const cur = folders.find((f) => f.id === folderId) || null;
+  currentFolderId = cur ? cur.id : null;
+  const base = '#/visit/' + id;
   setBar({
-    title: fmtDate(v.date),
-    back: '#/project/' + v.projectId,
-    action: { label: 'Edit', onClick: async () => { if (await editVisit(v)) route(); } },
+    title: cur ? cur.name : fmtDate(v.date),
+    back: cur ? (cur.parentId ? `${base}/${cur.parentId}` : base) : '#/project/' + v.projectId,
+    action: cur
+      ? { label: 'Rename', onClick: async () => { if (await renameFolder(cur)) route(); } }
+      : { label: 'Edit', onClick: async () => { if (await editVisit(v)) route(); } },
   });
-  const photos = (await DB.byIndex('photos', 'visitId', id)).sort((a, b) => a.seq - b.seq);
+  const countFor = (fid) => {
+    const ids = subtreeIds(folders, fid);
+    return allPhotos.filter((ph) => ids.has(ph.folderId)).length;
+  };
+  const photos = allPhotos.filter((ph) => (ph.folderId || null) === currentFolderId).sort((a, b) => a.seq - b.seq);
+  const list = folderListHtml(folders, currentFolderId, base, countFor);
   view.innerHTML = `
     <div class="visit-head">
       <strong>${esc(p?.name || '')}</strong>
-      ${v.purpose ? `<span>${esc(v.purpose)}</span>` : ''}
+      <span>${esc(fmtDate(v.date))}${v.purpose ? ' · ' + esc(v.purpose) : ''}</span>
     </div>
-    ${photos.length ? `<div class="grid">${photos.map((ph) => `
+    ${crumbs(folders, currentFolderId, base)}
+    ${list}
+    <button class="btn link" id="addFolder">+ New folder${cur ? ' in ' + esc(cur.name) : ''}</button>
+    ${photos.length ? `<h3 class="section-title">${cur ? 'Photos in ' + esc(cur.name) : 'Photos not in a folder'}</h3>
+      <div class="grid">${photos.map((ph) => `
       <a class="tile" href="#/photo/${ph.id}" data-id="${ph.id}">
         <img alt="" loading="lazy">
         <span class="num">${ph.seq}</span>
-        ${ph.itemType === 'Deficiency' ? '<span class="flag" title="Deficiency">!</span>' : ''}
-        <span class="cap">${esc(ph.location || ph.notes || 'No notes yet')}</span>
+        <span class="cap">${esc(ph.title || ph.notes || 'No title yet')}</span>
       </a>`).join('')}</div>`
-    : `<div class="empty"><p>No photos yet.</p><p>Tap <b>Take photo</b> below.</p></div>`}
-    <button class="btn danger-link" id="delVisit">Delete this site visit</button>
+    : (list ? '' : `<div class="empty"><p>No photos here yet.</p><p>Tap <b>Take photo</b> and it goes ${cur ? 'in <b>' + esc(cur.name) + '</b>' : 'here'}.</p></div>`)}
+    ${cur ? '' : '<button class="btn danger-link" id="delVisit">Delete this site visit</button>'}
     <div class="bottom-bar two">
       <button class="btn secondary" id="fromLibrary">Library</button>
       <button class="btn primary big" id="takePhoto">📷 Take photo</button>
     </div>`;
-  // Load thumbnails
   for (const ph of photos) {
     DB.get('images', ph.id).then((img) => {
       const el = $(`.tile[data-id="${ph.id}"] img`);
@@ -220,11 +341,17 @@ async function showVisit(id) {
   }
   $('#takePhoto').onclick = () => $('#cameraInput').click();
   $('#fromLibrary').onclick = () => $('#libraryInput').click();
-  $('#delVisit').onclick = async () => {
-    if (!confirm('Delete this site visit and all its photos? This cannot be undone.')) return;
-    await DB.deleteVisit(id);
-    go('#/project/' + v.projectId);
+  $('#addFolder').onclick = async () => {
+    const f = await newFolder(v.projectId, currentFolderId);
+    if (f) go(`${base}/${f.id}`);
   };
+  if (!cur) {
+    $('#delVisit').onclick = async () => {
+      if (!confirm('Delete this site visit and all its photos? Folders are kept. This cannot be undone.')) return;
+      await DB.deleteVisit(id);
+      go('#/project/' + v.projectId);
+    };
+  }
 }
 
 /* ---------- Camera / image handling ---------- */
@@ -254,7 +381,6 @@ async function savePhotos(files) {
   const maxSide = Number(await DB.getSetting('photoMaxSide', 2400));
   const existing = await DB.byIndex('photos', 'visitId', v.id);
   let seq = existing.reduce((m, p) => Math.max(m, p.seq || 0), 0);
-  const last = existing.sort((a, b) => b.seq - a.seq)[0];
   let firstId = null;
   toast(files.length > 1 ? `Saving ${files.length} photos…` : 'Saving photo…');
   for (const file of files) {
@@ -266,13 +392,11 @@ async function savePhotos(files) {
       id: DB.uid(),
       projectId: v.projectId,
       visitId: v.id,
+      folderId: currentFolderId, // the folder you're in when you take it
       seq: ++seq,
       takenAt: file.lastModified || Date.now(),
-      location: last?.location || '', // carry the room forward: usually the same as the last photo
-      tags: [],
+      title: '',
       notes: '',
-      itemType: 'Observation',
-      reading: null,
       width: full.w,
       height: full.h,
     }, full.blob, thumb.blob);
@@ -293,22 +417,21 @@ for (const id of ['cameraInput', 'libraryInput']) {
   });
 }
 
-/* ---------- Screen: one photo and its notes ---------- */
+/* ---------- Screen: one photo (folder, title, notes) ---------- */
 async function showPhoto(id) {
   const ph = await DB.get('photos', id);
   if (!ph) return go('#/');
-  const v = await DB.get('visits', ph.visitId);
-  currentVisit = v;
-  const tags = await DB.getSetting('tags', DEFAULT_TAGS);
-  const siblings = (await DB.byIndex('photos', 'visitId', ph.visitId)).sort((a, b) => a.seq - b.seq);
-  const projectPhotos = await DB.byIndex('photos', 'projectId', ph.projectId);
-  const rooms = [...new Set(projectPhotos.map((x) => x.location).filter(Boolean))].sort();
+  currentVisit = await DB.get('visits', ph.visitId);
+  let folders = await DB.byIndex('folders', 'projectId', ph.projectId);
+  const siblings = (await DB.byIndex('photos', 'visitId', ph.visitId))
+    .filter((x) => (x.folderId || null) === (ph.folderId || null)).sort((a, b) => a.seq - b.seq);
   const idx = siblings.findIndex((x) => x.id === id);
   const prev = siblings[idx - 1];
   const next = siblings[idx + 1];
-  const r = ph.reading || {};
+  const folderHash = () => '#/visit/' + ph.visitId + (ph.folderId ? '/' + ph.folderId : '');
+  const newOpt = '<option value="__new">+ New folder…</option>';
 
-  setBar({ title: `Photo ${ph.seq} of ${siblings.length}`, back: '#/visit/' + ph.visitId });
+  setBar({ title: `Photo ${ph.seq}`, back: folderHash() });
   view.innerHTML = `
     <div class="photo-wrap"><img id="photoImg" alt="Photo ${ph.seq}"></div>
     <div class="photo-meta">${fmtDate(ph.takenAt)} · ${fmtTime(ph.takenAt)}
@@ -319,34 +442,17 @@ async function showPhoto(id) {
     </div>
     <form id="noteForm" class="note-form" autocomplete="off">
       <label class="field">
-        <span>Location / room <em class="guess">draft field</em></span>
-        <input name="location" list="rooms" value="${esc(ph.location)}" placeholder="e.g. Unit 504, bedroom">
-        <datalist id="rooms">${rooms.map((x) => `<option value="${esc(x)}">`).join('')}</datalist>
+        <span>Folder</span>
+        <select name="folderId" id="folderSelect">${folderOptions(folders, ph.folderId)}${newOpt}</select>
       </label>
-      <div class="field">
-        <span>Type <em class="guess">draft field</em></span>
-        <div class="seg" id="typeSeg">${ITEM_TYPES.map((t) => `
-          <button type="button" class="${ph.itemType === t ? 'on' : ''}" data-v="${t}">${t}</button>`).join('')}
-        </div>
-      </div>
-      <div class="field">
-        <span>Tags <em class="guess">draft list</em></span>
-        <div class="chips" id="tagChips">${tags.map((t) => `
-          <button type="button" class="chip ${ph.tags.includes(t) ? 'on' : ''}" data-v="${esc(t)}">${esc(t)}</button>`).join('')}
-        </div>
-      </div>
+      <label class="field">
+        <span>Title</span>
+        <input name="title" value="${esc(ph.title)}" placeholder="e.g. Unsealed duct penetration">
+      </label>
       <label class="field">
         <span>Notes</span>
-        <textarea name="notes" rows="5" placeholder="What did you see? (Tip: tap the mic on the keyboard to dictate.)">${esc(ph.notes)}</textarea>
+        <textarea name="notes" rows="6" placeholder="What did you see? (Tip: tap the mic on the keyboard to dictate.)">${esc(ph.notes)}</textarea>
       </label>
-      <div class="field">
-        <span>Sound level reading (optional) <em class="guess">draft field</em></span>
-        <div class="reading">
-          <input name="rValue" type="number" inputmode="decimal" step="0.1" placeholder="dB" value="${esc(r.value ?? '')}">
-          <select name="rWeighting">${WEIGHTINGS.map((w) => `<option ${r.weighting === w ? 'selected' : ''}>${w}</option>`).join('')}</select>
-          <select name="rMetric">${METRICS.map((m) => `<option ${r.metric === m ? 'selected' : ''}>${m}</option>`).join('')}</select>
-        </div>
-      </div>
       <div class="saved-note" id="savedNote">Saves automatically</div>
       <button type="button" class="btn danger-link" id="delPhoto">Delete photo</button>
     </form>
@@ -363,42 +469,48 @@ async function showPhoto(id) {
   });
 
   const form = $('#noteForm');
+  const sel = $('#folderSelect');
   const save = debounce(async () => {
-    const f = new FormData(form);
-    ph.location = f.get('location').trim();
-    ph.notes = f.get('notes');
-    const val = f.get('rValue');
-    ph.reading = val === '' ? null : { value: Number(val), weighting: f.get('rWeighting'), metric: f.get('rMetric') };
+    ph.title = form.elements.title.value.trim();
+    ph.notes = form.elements.notes.value;
     await DB.put('photos', ph);
     $('#savedNote').textContent = 'Saved ' + fmtTime(Date.now());
   }, 400);
-  form.addEventListener('input', save);
-  form.addEventListener('change', save);
+  form.elements.title.addEventListener('input', save);
+  form.elements.notes.addEventListener('input', save);
 
-  $('#typeSeg').onclick = (e) => {
-    const b = e.target.closest('button'); if (!b) return;
-    ph.itemType = b.dataset.v;
-    $('#typeSeg').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
-    save();
-  };
-  $('#tagChips').onclick = (e) => {
-    const b = e.target.closest('button'); if (!b) return;
-    const t = b.dataset.v;
-    ph.tags = ph.tags.includes(t) ? ph.tags.filter((x) => x !== t) : [...ph.tags, t];
-    b.classList.toggle('on');
-    save();
-  };
+  sel.addEventListener('change', async () => {
+    if (sel.value === '__new') {
+      // The new folder goes inside the photo's current folder (or top level if it has none).
+      const f = await newFolder(ph.projectId, ph.folderId);
+      if (f) {
+        folders = await DB.byIndex('folders', 'projectId', ph.projectId);
+        ph.folderId = f.id;
+        sel.innerHTML = folderOptions(folders, f.id) + newOpt;
+      }
+      sel.value = ph.folderId || '';
+    } else {
+      ph.folderId = sel.value || null;
+    }
+    save.flush();
+  });
 
   const leave = async (hash) => { await save.flush(); go(hash); };
   $('#prevBtn').onclick = () => prev && leave('#/photo/' + prev.id);
   $('#nextBtn').onclick = () => next && leave('#/photo/' + next.id);
-  $('#doneBtn').onclick = () => leave('#/visit/' + ph.visitId);
-  $('#nextPhoto').onclick = async () => { await save.flush(); $('#cameraInput').click(); };
-  $('#backBtn').onclick = () => leave('#/visit/' + ph.visitId);
+  $('#doneBtn').onclick = () => leave(folderHash());
+  $('#backBtn').onclick = () => leave(folderHash());
+  // The next photo goes in the same folder as this one.
+  // Open the camera right away (iPhone only allows it straight from the tap); saving runs alongside.
+  $('#nextPhoto').onclick = () => {
+    currentFolderId = ph.folderId || null;
+    $('#cameraInput').click();
+    save.flush();
+  };
   $('#delPhoto').onclick = async () => {
     if (!confirm('Delete this photo and its notes?')) return;
     await DB.deletePhoto(id);
-    go('#/visit/' + ph.visitId);
+    go(folderHash());
   };
 }
 
@@ -413,7 +525,6 @@ $('#viewer').onclick = (e) => { if (e.target.id === 'viewer') $('#viewer').hidde
 /* ---------- Screen: settings ---------- */
 async function showSettings() {
   setBar({ title: 'Settings', back: '#/' });
-  const tags = await DB.getSetting('tags', DEFAULT_TAGS);
   const maxSide = Number(await DB.getSetting('photoMaxSide', 2400));
   const name = await DB.getSetting('inspector', '');
   let usage = '';
@@ -426,9 +537,6 @@ async function showSettings() {
     <form class="note-form" id="settingsForm">
       <label class="field"><span>Your name (for reports later)</span>
         <input name="inspector" value="${esc(name)}" placeholder="e.g. Evan">
-      </label>
-      <label class="field"><span>Tags (one per line)</span>
-        <textarea name="tags" rows="10">${esc(tags.join('\n'))}</textarea>
       </label>
       <label class="field"><span>Photo size saved</span>
         <select name="maxSide">
@@ -448,8 +556,6 @@ async function showSettings() {
   const form = $('#settingsForm');
   const save = debounce(async () => {
     const f = new FormData(form);
-    const list = f.get('tags').split('\n').map((s) => s.trim()).filter(Boolean);
-    await DB.setSetting('tags', list.length ? list : DEFAULT_TAGS);
     await DB.setSetting('photoMaxSide', Number(f.get('maxSide')));
     await DB.setSetting('inspector', f.get('inspector').trim());
     $('#setSaved').textContent = 'Saved';
