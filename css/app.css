@@ -125,3 +125,5 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--brand-2); o
 .crumbs a:last-child { color: var(--text); font-weight: 600; }
 .crumbs span { color: var(--muted); }
 .btn.link { background: none; color: var(--brand-2); padding: 8px 4px; min-height: 44px; text-align: left; margin-bottom: 8px; }
+.btn.wide { width: 100%; margin-top: 10px; }
+.card .hint { margin: 0 0 8px; padding: 0; }

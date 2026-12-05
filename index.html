@@ -48,7 +48,20 @@
     <button id="viewerClose" class="viewer-close" aria-label="Close">✕</button>
   </div>
 
+  <dialog id="fileDlg" class="sheet">
+    <form method="dialog">
+      <h2 id="fileTitle"></h2>
+      <p id="fileMsg" class="hint"></p>
+      <div class="sheet-actions">
+        <button value="cancel" class="btn secondary">Close</button>
+        <button type="button" class="btn primary" id="fileShare">Save or share</button>
+      </div>
+    </form>
+  </dialog>
+
   <script src="js/db.js"></script>
+  <script src="js/zip.js"></script>
+  <script src="js/export.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>
