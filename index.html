@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Site Review</title>
+  <meta name="theme-color" content="#1f3a5f">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Site Review">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <header class="topbar">
+    <button class="topbar-btn" id="backBtn" aria-label="Back" hidden>‹ Back</button>
+    <h1 id="title">Site Review</h1>
+    <button class="topbar-btn right" id="actionBtn" hidden></button>
+  </header>
+
+  <main id="view" class="view"></main>
+
+  <div id="updateBanner" class="update-banner" hidden>
+    <span>A new version is ready.</span>
+    <button id="updateBtn">Update</button>
+  </div>
+
+  <!-- Hidden inputs for camera / photo library -->
+  <input type="file" id="cameraInput" accept="image/*" capture="environment" hidden>
+  <input type="file" id="libraryInput" accept="image/*" multiple hidden>
+
+  <dialog id="sheet" class="sheet">
+    <form method="dialog" id="sheetForm">
+      <h2 id="sheetTitle"></h2>
+      <div id="sheetBody"></div>
+      <div class="sheet-actions">
+        <button value="cancel" formnovalidate class="btn secondary">Cancel</button>
+        <button value="ok" class="btn primary" id="sheetOk">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="viewer" class="viewer" hidden>
+    <img id="viewerImg" alt="">
+    <button id="viewerClose" class="viewer-close" aria-label="Close">✕</button>
+  </div>
+
+  <script src="js/db.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
