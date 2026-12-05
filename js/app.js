@@ -1,5 +1,5 @@
 /* Site Review: main app (screens, folders, camera, notes). No build step; plain JS. */
-const APP_VERSION = '0.3.0';
+const APP_VERSION = '0.4.0';
 
 /* ---------- Small helpers ---------- */
 const $ = (sel, el = document) => el.querySelector(sel);
@@ -17,6 +17,8 @@ const fmtDate = (d) => {
 };
 const fmtTime = (t) => new Date(t).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 const visitLabel = (v) => [v.reviewNo ? `Site Review #${v.reviewNo}` : '', fmtDate(v.date)].filter(Boolean).join(' · ');
+const fmtSize = (b) => b >= 1073741824 ? (b / 1073741824).toFixed(1) + ' GB'
+  : b >= 1048576 ? Math.round(b / 1048576) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB';
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
 // Object URLs for images on the current screen; released on navigation.
@@ -145,11 +147,13 @@ function go(hash) {
 
 async function route() {
   releaseUrls();
+  if (!$('#docViewer').hidden) closeDoc();
   window.scrollTo(0, 0);
   const [, screen, id, sub] = (location.hash || '#/').split('/');
   try {
     if (screen === 'project') await showProject(id);
     else if (screen === 'folders') await showFolderSetup(id, sub || null);
+    else if (screen === 'docs') await showDocs(id);
     else if (screen === 'visit') await showVisit(id, sub || null);
     else if (screen === 'photo') await showPhoto(id);
     else if (screen === 'settings') await showSettings();
@@ -195,8 +199,10 @@ async function showProject(id) {
   const p = await DB.get('projects', id);
   if (!p) return go('#/');
   setBar({ title: p.name, back: '#/', action: { label: 'Edit', onClick: async () => { if (await editProject(p)) route(); } } });
-  const [visitsRaw, photos, folders] = await Promise.all([
-    DB.byIndex('visits', 'projectId', id), DB.byIndex('photos', 'projectId', id), DB.byIndex('folders', 'projectId', id)]);
+  const [visitsRaw, photos, folders, docs] = await Promise.all([
+    DB.byIndex('visits', 'projectId', id), DB.byIndex('photos', 'projectId', id), DB.byIndex('folders', 'projectId', id),
+    DB.byIndex('docs', 'projectId', id)]);
+  const docsSize = docs.reduce((n, d) => n + d.size, 0);
   const visits = visitsRaw.sort((a, b) => (b.date || '').localeCompare(a.date || '') || b.createdAt - a.createdAt);
   const count = (vid) => photos.filter((ph) => ph.visitId === vid).length;
   const top = childrenOf(folders, null).map((f) => f.name);
@@ -210,6 +216,11 @@ async function showProject(id) {
     <ul class="list"><li><a href="#/folders/${id}">
       <strong>📁 Set up folders</strong>
       <small>${top.length ? esc(top.join(', ')) : 'Levels and rooms, e.g. P1, L6, MPH, Roof'}</small>
+    </a></li></ul>
+    <h3 class="section-title">Documents</h3>
+    <ul class="list"><li><a href="#/docs/${id}">
+      <strong>📄 Reports and drawings</strong>
+      <small>${docs.length ? `${plural(docs.length, 'file')} · ${fmtSize(docsSize)}` : 'Add the design report and drawings to open them on site'}</small>
     </a></li></ul>
     <h3 class="section-title">Site visits</h3>
     ${visits.length ? `<ul class="list">${visits.map((v) => `
@@ -242,6 +253,96 @@ async function editVisit(v) {
   if (!data) return null;
   return DB.put('visits', { ...v, ...data, id: v.id || DB.uid() });
 }
+
+/* ---------- Screen: project documents (design report, drawings) ---------- */
+// Stored on the phone so they open offline on site. Not included in backups.
+async function showDocs(projectId) {
+  const p = await DB.get('projects', projectId);
+  if (!p) return go('#/');
+  setBar({ title: 'Documents', back: '#/project/' + projectId });
+  const docs = (await DB.byIndex('docs', 'projectId', projectId))
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
+  const total = docs.reduce((n, d) => n + d.size, 0);
+  let free = '';
+  if (navigator.storage?.estimate) {
+    const est = await navigator.storage.estimate();
+    if (est.quota) free = ` · ${fmtSize(Math.max(0, est.quota - est.usage))} free for the app`;
+  }
+  view.innerHTML = `
+    <div class="visit-head"><strong>${esc(p.name)}</strong>
+      <span>${docs.length ? `${plural(docs.length, 'file')} · ${fmtSize(total)} on this phone` : 'No documents yet'}${free}</span></div>
+    ${docs.length ? `<ul class="list docs">${docs.map((d) => `
+      <li data-id="${d.id}">
+        <button class="doc-open" data-id="${d.id}">
+          <strong>${d.type === 'application/pdf' || /\.pdf$/i.test(d.name) ? '📕' : '📄'} ${esc(d.name)}</strong>
+          <small>${fmtSize(d.size)} · added ${esc(fmtDate(d.createdAt))}</small>
+        </button>
+        <button class="doc-del" data-id="${d.id}" aria-label="Remove">Remove</button>
+      </li>`).join('')}</ul>`
+    : `<div class="empty"><p>Add the acoustical design report and the mechanical or architectural drawings.</p>
+       <p>They're saved on this phone, so they open on site with no signal.</p></div>`}
+    <p class="hint">Documents are not included in backups. Remove old ones here to free up space.</p>
+    <input type="file" id="docInput" multiple hidden>
+    <div class="bottom-bar"><button class="btn primary big" id="addDocs">+ Add documents</button></div>`;
+
+  $('#addDocs').onclick = () => $('#docInput').click();
+  $('#docInput').onchange = async (e) => {
+    const files = [...e.target.files];
+    e.target.value = '';
+    if (!files.length) return;
+    const need = files.reduce((n, f) => n + f.size, 0);
+    if (navigator.storage?.estimate) {
+      const est = await navigator.storage.estimate();
+      if (est.quota && need > est.quota - est.usage) {
+        alert(`Not enough space: these need ${fmtSize(need)}, and the app has ${fmtSize(Math.max(0, est.quota - est.usage))} free. Remove some documents first.`);
+        return;
+      }
+    }
+    let i = 0;
+    for (const f of files) {
+      toast(`Saving ${++i} of ${files.length}: ${f.name}`);
+      try {
+        await DB.addDoc({ id: DB.uid(), projectId, name: f.name, size: f.size, type: f.type || '' }, f);
+      } catch (err) {
+        alert(`Could not save ${f.name}: ${err.message}`);
+      }
+    }
+    toast('Saved');
+    route();
+  };
+  view.querySelectorAll('.doc-open').forEach((b) => {
+    b.onclick = () => openDoc(docs.find((d) => d.id === b.dataset.id));
+  });
+  view.querySelectorAll('.doc-del').forEach((b) => {
+    b.onclick = async () => {
+      const d = docs.find((x) => x.id === b.dataset.id);
+      if (!confirm(`Remove "${d.name}" from this phone? (${fmtSize(d.size)})`)) return;
+      await DB.deleteDoc(d.id);
+      route();
+    };
+  });
+}
+
+// Full-screen viewer: the iPhone's own PDF display inside the app, with a Close button
+// (opening the file directly would leave the home-screen app with no way back).
+let docUrl = null;
+async function openDoc(d) {
+  const row = await DB.get('docFiles', d.id);
+  if (!row) return alert('This file is missing. Remove it and add it again.');
+  const file = new File([row.blob], d.name, { type: d.type || row.blob.type || 'application/octet-stream' });
+  if (docUrl) URL.revokeObjectURL(docUrl);
+  docUrl = URL.createObjectURL(file);
+  $('#docName').textContent = d.name;
+  $('#docFrame').src = docUrl;
+  $('#docViewer').hidden = false;
+  $('#docShare').onclick = () => Export.share(file);
+}
+function closeDoc() {
+  $('#docViewer').hidden = true;
+  $('#docFrame').src = 'about:blank';
+  if (docUrl) { URL.revokeObjectURL(docUrl); docUrl = null; }
+}
+$('#docClose').onclick = closeDoc;
 
 /* ---------- Folder list (shared by setup and visit screens) ---------- */
 function folderListHtml(folders, parentId, base, countFor) {

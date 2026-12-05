@@ -48,6 +48,15 @@
     <button id="viewerClose" class="viewer-close" aria-label="Close">✕</button>
   </div>
 
+  <div id="docViewer" class="doc-viewer" hidden>
+    <div class="doc-bar">
+      <button id="docClose" class="topbar-btn">✕ Close</button>
+      <span id="docName"></span>
+      <button id="docShare" class="topbar-btn right">Open in…</button>
+    </div>
+    <iframe id="docFrame" title="Document"></iframe>
+  </div>
+
   <dialog id="fileDlg" class="sheet">
     <form method="dialog">
       <h2 id="fileTitle"></h2>

@@ -8,6 +8,8 @@
  *              Set up per project (e.g. "L6" > "Suite 604"), reused on every visit.
  *   photos   : { id, projectId, visitId, folderId (null = not in a folder), seq,
  *                createdAt, updatedAt, takenAt, title, notes, width, height }
+ *   docs     : { id, projectId, name, size, type, createdAt, updatedAt }  (design reports, drawings)
+ *   docFiles : { id (same as doc id), blob }  (kept on the phone, NOT in backups)
  *   images   : { id (same as photo id), full: Blob (JPEG), thumb: Blob (JPEG) }
  *   settings : { key, value }
  *
@@ -15,7 +17,7 @@
  */
 const DB = (() => {
   const NAME = 'site-review';
-  const VERSION = 2;
+  const VERSION = 3;
   let dbp = null;
 
   function open() {
@@ -42,6 +44,13 @@ const DB = (() => {
         if (!db.objectStoreNames.contains('folders')) {
           const s = db.createObjectStore('folders', { keyPath: 'id' });
           s.createIndex('projectId', 'projectId');
+        }
+        if (!db.objectStoreNames.contains('docs')) {
+          const s = db.createObjectStore('docs', { keyPath: 'id' });
+          s.createIndex('projectId', 'projectId');
+        }
+        if (!db.objectStoreNames.contains('docFiles')) {
+          db.createObjectStore('docFiles', { keyPath: 'id' });
         }
         if (!db.objectStoreNames.contains('settings')) {
           db.createObjectStore('settings', { keyPath: 'key' });
@@ -96,6 +105,24 @@ const DB = (() => {
     return done(tx);
   }
 
+  async function addDoc(meta, blob) {
+    const db = await open();
+    meta.createdAt = meta.updatedAt = Date.now();
+    const tx = db.transaction(['docs', 'docFiles'], 'readwrite');
+    tx.objectStore('docs').put(meta);
+    tx.objectStore('docFiles').put({ id: meta.id, blob });
+    await done(tx);
+    return meta;
+  }
+
+  async function deleteDoc(id) {
+    const db = await open();
+    const tx = db.transaction(['docs', 'docFiles'], 'readwrite');
+    tx.objectStore('docs').delete(id);
+    tx.objectStore('docFiles').delete(id);
+    return done(tx);
+  }
+
   async function deletePhoto(id) {
     const db = await open();
     const tx = db.transaction(['photos', 'images'], 'readwrite');
@@ -134,6 +161,7 @@ const DB = (() => {
   async function deleteProject(id) {
     const visits = await byIndex('visits', 'projectId', id);
     for (const v of visits) await deleteVisit(v.id);
+    for (const d of await byIndex('docs', 'projectId', id)) await deleteDoc(d.id);
     const folders = await byIndex('folders', 'projectId', id);
     const db = await open();
     const tx = db.transaction('folders', 'readwrite');
@@ -161,5 +189,5 @@ const DB = (() => {
     return wrap((await store('settings', 'readwrite')).put({ key, value }));
   }
 
-  return { open, uid, get, all, byIndex, put, putMany, addPhoto, deletePhoto, deleteVisit, deleteFolder, deleteProject, getSetting, setSetting };
+  return { open, uid, get, all, byIndex, put, putMany, addPhoto, addDoc, deleteDoc, deletePhoto, deleteVisit, deleteFolder, deleteProject, getSetting, setSetting };
 })();
