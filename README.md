@@ -16,6 +16,9 @@ Everything is stored on the phone (IndexedDB) and works offline once opened.
   and room (empty ones too) with compact photos (shrunk for the report) beside their title and notes.
 - **Backup to Google Drive**: Settings → Back up now packs everything into one .zip; the share sheet sends it to
   the Drive app. **Restore from a backup file** brings it back on any phone.
+- **Documents** per project: add the design report and drawings (any size the phone has room for) from Files or
+  Google Drive. Stored on the phone for offline use, opened full-screen or handed to another app with **Open in…**.
+  Not included in backups; remove old ones to free space.
 - **Settings**: your name, photo size saved.
 
 ## Install on iPhone

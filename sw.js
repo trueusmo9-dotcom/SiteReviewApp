@@ -9,7 +9,7 @@
  *
  * Bump CACHE only if you change this file's logic.
  */
-const CACHE = 'site-review-v3';
+const CACHE = 'site-review-v4';
 const SHELL = [
   './',
   'index.html',
