@@ -161,3 +161,9 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--brand-2); o
 .pdf-status { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); background: rgba(0,0,0,.75); color: #fff; padding: 10px 16px; border-radius: 10px; max-width: 80%; text-align: center; }
 .pdf-status[hidden] { display: none; }
 .doc-viewer iframe[hidden] { display: none; }
+.pdf-page canvas.pdf-detail { right: auto; bottom: auto; }
+.list.docs li { flex-direction: column; }
+.doc-actions { display: flex; gap: 4px; padding: 0 10px 10px; flex-wrap: wrap; }
+.doc-actions button { background: none; border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font-size: 14px; color: var(--brand-2); }
+.doc-actions .doc-del { color: var(--danger); border: 0; border-left: 0; margin-left: auto; padding: 6px 4px; }
+.doc-open .warn { color: #a86b00; }
