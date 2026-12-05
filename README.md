@@ -31,15 +31,9 @@ Photos and notes are never affected by updates.
 
 ## Hosting
 
-This repo is private. GitHub Pages only serves private repos on a paid plan, so pick one:
-
-- **Cloudflare Pages (free, recommended for a private repo):** Workers & Pages → Create → Pages → Connect to Git →
-  choose this repo. Framework preset: *None*. Build command: *(leave empty)*. Build output directory: `/`.
-- **Netlify (free):** Add new site → Import from Git → choose this repo. Build command empty, publish directory `.`.
-- **GitHub Pages:** works if the repo is public or on GitHub Pro. Settings → Pages → Source: *GitHub Actions*.
-  The workflow in `.github/workflows/pages.yml` deploys on every push to `main`.
-
-Any of them gives an `https://` address, which the camera and offline mode need.
+Live at **https://trueusmo9-dotcom.github.io/SiteReviewApp/** (GitHub Pages).
+The workflow in `.github/workflows/pages.yml` redeploys on every push to `main`.
+One-time setup: Settings → Pages → Source: **GitHub Actions**.
 
 ## Files
 
