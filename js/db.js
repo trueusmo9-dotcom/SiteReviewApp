@@ -3,7 +3,7 @@
  *
  * Data model (kept simple and ready for report generation later):
  *   projects : { id, name, number, client, address, createdAt, updatedAt }
- *   visits   : { id, projectId, date, purpose, attendees, notes, createdAt, updatedAt }
+ *   visits   : { id, projectId, reviewNo (site review number), date, purpose, createdAt, updatedAt }
  *   folders  : { id, projectId, parentId (null = top level), name, createdAt, updatedAt }
  *              Set up per project (e.g. "L6" > "Suite 604"), reused on every visit.
  *   photos   : { id, projectId, visitId, folderId (null = not in a folder), seq,
@@ -88,6 +88,14 @@ const DB = (() => {
     return obj;
   }
 
+  // Write records exactly as given (used by restore from backup).
+  async function putMany(name, rows) {
+    const db = await open();
+    const tx = db.transaction(name, 'readwrite');
+    for (const r of rows) tx.objectStore(name).put(r);
+    return done(tx);
+  }
+
   async function deletePhoto(id) {
     const db = await open();
     const tx = db.transaction(['photos', 'images'], 'readwrite');
@@ -153,5 +161,5 @@ const DB = (() => {
     return wrap((await store('settings', 'readwrite')).put({ key, value }));
   }
 
-  return { open, uid, get, all, byIndex, put, addPhoto, deletePhoto, deleteVisit, deleteFolder, deleteProject, getSetting, setSetting };
+  return { open, uid, get, all, byIndex, put, putMany, addPhoto, deletePhoto, deleteVisit, deleteFolder, deleteProject, getSetting, setSetting };
 })();

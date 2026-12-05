@@ -9,12 +9,14 @@
  *
  * Bump CACHE only if you change this file's logic.
  */
-const CACHE = 'site-review-v2';
+const CACHE = 'site-review-v3';
 const SHELL = [
   './',
   'index.html',
   'css/app.css',
   'js/db.js',
+  'js/zip.js',
+  'js/export.js',
   'js/app.js',
   'manifest.webmanifest',
   'icons/apple-touch-icon.png',

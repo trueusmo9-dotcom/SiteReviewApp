@@ -12,9 +12,11 @@ Everything is stored on the phone (IndexedDB) and works offline once opened.
 - **Site visits** per project (date, optional purpose)
 - **Photos**: open a folder during a visit and tap **Take photo**; the photo goes in that folder.
   After taking it you can change the folder (or make a new one) from a drop-down, and type a title and notes.
+- **Word report** per site visit: project name, address, site review number, then a heading for every level
+  and room (empty ones too) with compact photos (shrunk for the report) beside their title and notes.
+- **Backup to Google Drive**: Settings → Back up now packs everything into one .zip; the share sheet sends it to
+  the Drive app. **Restore from a backup file** brings it back on any phone.
 - **Settings**: your name, photo size saved.
-
-Reports and export are the next phase. The data model in `js/db.js` is already set up for them.
 
 ## Install on iPhone
 

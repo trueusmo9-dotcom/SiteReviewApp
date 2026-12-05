@@ -1,5 +1,5 @@
 /* Site Review: main app (screens, folders, camera, notes). No build step; plain JS. */
-const APP_VERSION = '0.2.0';
+const APP_VERSION = '0.3.0';
 
 /* ---------- Small helpers ---------- */
 const $ = (sel, el = document) => el.querySelector(sel);
@@ -16,6 +16,7 @@ const fmtDate = (d) => {
   return dt.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
 };
 const fmtTime = (t) => new Date(t).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+const visitLabel = (v) => [v.reviewNo ? `Site Review #${v.reviewNo}` : '', fmtDate(v.date)].filter(Boolean).join(' · ');
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
 // Object URLs for images on the current screen; released on navigation.
@@ -213,14 +214,16 @@ async function showProject(id) {
     <h3 class="section-title">Site visits</h3>
     ${visits.length ? `<ul class="list">${visits.map((v) => `
       <li><a href="#/visit/${v.id}">
-        <strong>${esc(fmtDate(v.date))}${v.purpose ? ' · ' + esc(v.purpose) : ''}</strong>
+        <strong>${esc(visitLabel(v))}</strong>
+        ${v.purpose ? `<small>${esc(v.purpose)}</small>` : ''}
         <small>${plural(count(v.id), 'photo')}</small>
       </a></li>`).join('')}</ul>`
     : `<div class="empty"><p>No site visits yet.</p></div>`}
     <button class="btn danger-link" id="delProject">Delete project</button>
     <div class="bottom-bar"><button class="btn primary big" id="newVisit">+ Start site visit</button></div>`;
   $('#newVisit').onclick = async () => {
-    const v = await editVisit({ projectId: id, date: today() });
+    const nextNo = visits.reduce((m, x) => Math.max(m, Number(x.reviewNo) || 0), 0) + 1;
+    const v = await editVisit({ projectId: id, date: today(), reviewNo: String(nextNo) });
     if (v) { await DB.put('projects', p); go('#/visit/' + v.id); }
   };
   $('#delProject').onclick = async () => {
@@ -232,6 +235,7 @@ async function showProject(id) {
 
 async function editVisit(v) {
   const data = await sheet(v.id ? 'Edit site visit' : 'New site visit', [
+    { name: 'reviewNo', label: 'Site review #', type: 'number', value: v.reviewNo, placeholder: 'e.g. 3' },
     { name: 'date', label: 'Date', type: 'date', value: v.date, required: true },
     { name: 'purpose', label: 'Purpose (optional)', value: v.purpose, placeholder: 'e.g. Construction review #2' },
   ], v.id ? 'Save' : 'Start');
@@ -300,7 +304,7 @@ async function showVisit(id, folderId) {
   currentFolderId = cur ? cur.id : null;
   const base = '#/visit/' + id;
   setBar({
-    title: cur ? cur.name : fmtDate(v.date),
+    title: cur ? cur.name : (v.reviewNo ? `Site Review #${v.reviewNo}` : fmtDate(v.date)),
     back: cur ? (cur.parentId ? `${base}/${cur.parentId}` : base) : '#/project/' + v.projectId,
     action: cur
       ? { label: 'Rename', onClick: async () => { if (await renameFolder(cur)) route(); } }
@@ -315,7 +319,7 @@ async function showVisit(id, folderId) {
   view.innerHTML = `
     <div class="visit-head">
       <strong>${esc(p?.name || '')}</strong>
-      <span>${esc(fmtDate(v.date))}${v.purpose ? ' · ' + esc(v.purpose) : ''}</span>
+      <span>${esc(visitLabel(v))}${v.purpose ? ' · ' + esc(v.purpose) : ''}</span>
     </div>
     ${crumbs(folders, currentFolderId, base)}
     ${list}
@@ -328,7 +332,8 @@ async function showVisit(id, folderId) {
         <span class="cap">${esc(ph.title || ph.notes || 'No title yet')}</span>
       </a>`).join('')}</div>`
     : (list ? '' : `<div class="empty"><p>No photos here yet.</p><p>Tap <b>Take photo</b> and it goes ${cur ? 'in <b>' + esc(cur.name) + '</b>' : 'here'}.</p></div>`)}
-    ${cur ? '' : '<button class="btn danger-link" id="delVisit">Delete this site visit</button>'}
+    ${cur ? '' : `<button class="btn secondary wide" id="reportBtn">📄 Make Word report</button>
+      <button class="btn danger-link" id="delVisit">Delete this site visit</button>`}
     <div class="bottom-bar two">
       <button class="btn secondary" id="fromLibrary">Library</button>
       <button class="btn primary big" id="takePhoto">📷 Take photo</button>
@@ -346,6 +351,10 @@ async function showVisit(id, folderId) {
     if (f) go(`${base}/${f.id}`);
   };
   if (!cur) {
+    $('#reportBtn').onclick = () => makeFile(
+      (prog) => Export.wordReport(id, (i, n) => prog(`Adding photo ${i} of ${n}…`)),
+      'Word report ready',
+      'Tap <b>Save or share</b>, then pick <b>Save to Files</b>, <b>Drive</b> or <b>Mail</b>.');
     $('#delVisit').onclick = async () => {
       if (!confirm('Delete this site visit and all its photos? Folders are kept. This cannot be undone.')) return;
       await DB.deleteVisit(id);
@@ -527,6 +536,7 @@ async function showSettings() {
   setBar({ title: 'Settings', back: '#/' });
   const maxSide = Number(await DB.getSetting('photoMaxSide', 2400));
   const name = await DB.getSetting('inspector', '');
+  const lastBackup = await DB.getSetting('lastBackup', null);
   let usage = '';
   if (navigator.storage?.estimate) {
     const est = await navigator.storage.estimate();
@@ -552,7 +562,34 @@ async function showSettings() {
       <div><span>Protected</span>${persisted ? 'Yes' : 'Not yet (add to Home Screen)'}</div>
       <div><span>Version</span>${APP_VERSION}</div>
     </section>
-    <p class="hint">Photos and notes are stored only on this phone for now. Export and reports come in the next phase.</p>`;
+    <h3 class="section-title">Backup</h3>
+    <section class="card">
+      <p class="hint">Everything is stored on this phone. Back up to Google Drive now and then so nothing is lost if the phone is.</p>
+      <p class="hint">Last backup: <b>${lastBackup ? esc(fmtDate(lastBackup) + ', ' + fmtTime(lastBackup)) : 'never'}</b></p>
+      <button class="btn primary wide" id="backupBtn">Back up now</button>
+      <button class="btn secondary wide" id="restoreBtn">Restore from a backup file</button>
+      <input type="file" id="restoreInput" accept=".zip,application/zip" hidden>
+    </section>`;
+  $('#backupBtn').onclick = () => makeFile(
+    (prog) => Export.backup((i, n) => prog(`Packing photo ${i} of ${n}…`)),
+    'Backup ready',
+    'Tap <b>Save or share</b>, then pick <b>Drive</b> (or <b>Save to Files</b> → Google Drive).',
+    async () => { await DB.setSetting('lastBackup', Date.now()); route(); });
+  $('#restoreBtn').onclick = () => $('#restoreInput').click();
+  $('#restoreInput').onchange = async (e) => {
+    const file = e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!confirm('Restore from this backup? Its projects and photos are added to this phone. Nothing already on the phone is deleted.')) return;
+    toast('Restoring…');
+    try {
+      const r = await Export.restore(file);
+      alert(`Restored ${plural(r.projects, 'project')} and ${plural(r.photos, 'photo')}.`);
+      go('#/');
+    } catch (err) {
+      alert(err.message);
+    }
+  };
   const form = $('#settingsForm');
   const save = debounce(async () => {
     const f = new FormData(form);
@@ -562,6 +599,34 @@ async function showSettings() {
   }, 400);
   form.addEventListener('input', save);
   form.addEventListener('change', save);
+}
+
+/* ---------- Build a file, then offer it to the share sheet ---------- */
+// The share sheet has to open from a tap, so building and sharing are two steps.
+async function makeFile(build, readyTitle, readyHint, onShared) {
+  const dlg = $('#fileDlg');
+  $('#fileTitle').textContent = 'Preparing…';
+  $('#fileMsg').textContent = 'Getting things ready…';
+  $('#fileShare').hidden = true;
+  dlg.showModal();
+  let file;
+  try {
+    file = await build((msg) => { $('#fileMsg').textContent = msg; });
+  } catch (err) {
+    $('#fileTitle').textContent = 'Something went wrong';
+    $('#fileMsg').textContent = err.message;
+    return;
+  }
+  $('#fileTitle').textContent = readyTitle;
+  $('#fileMsg').innerHTML = `${esc(file.name)} · ${file.size < 1048576 ? Math.max(1, Math.round(file.size / 1024)) + ' KB' : (file.size / 1048576).toFixed(1) + ' MB'}<br>${readyHint}`;
+  $('#fileShare').hidden = false;
+  $('#fileShare').onclick = async () => {
+    const result = await Export.share(file);
+    if (result !== 'cancelled') {
+      dlg.close();
+      if (onShared) onShared();
+    }
+  };
 }
 
 /* ---------- Toast ---------- */
