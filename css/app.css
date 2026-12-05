@@ -140,3 +140,24 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--brand-2); o
   padding: var(--safe-top) 8px 0; height: calc(var(--bar-h) + var(--safe-top)); }
 .doc-bar span { text-align: center; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 15px; }
 .doc-viewer iframe { flex: 1; width: 100%; border: 0; }
+
+/* PDF viewer */
+.pdf-tools, .pdf-find { display: flex; align-items: center; gap: 8px; padding: 6px 10px; background: #e9edf2; border-bottom: 1px solid #cfd6de; color: #1b1f24; }
+.pdf-tools[hidden], .pdf-find[hidden], .pdf-tools.hidden-by-find { display: none; }
+.pdf-tools button, .pdf-find button { border: 1px solid #c3ccd6; background: #fff; color: #1b1f24; border-radius: 8px; min-width: 40px; min-height: 36px; padding: 4px 10px; font-size: 16px; }
+.pdf-pageno { flex: 1; text-align: center; font-size: 14px; color: #4b5563; }
+.pdf-zoom { display: flex; gap: 6px; }
+.pdf-zoom button { font-size: 20px; font-weight: 600; }
+.pdf-find input { flex: 1; min-width: 0; padding: 8px 10px; border-radius: 8px; background: #fff; color: #1b1f24; }
+.pdf-find #findCount { font-size: 13px; color: #4b5563; white-space: nowrap; }
+.pdf-scroll { flex: 1; overflow: auto; -webkit-overflow-scrolling: touch; background: #6b7280; touch-action: pan-x pan-y; overscroll-behavior: contain; }
+.pdf-scroll[hidden] { display: none; }
+.pdf-pages { position: relative; padding: 8px 0; min-height: 100%; }
+.pdf-page { position: relative; margin: 0 auto 8px; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.3); overflow: hidden; }
+.pdf-page canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.pdf-hl { position: absolute; left: 0; top: 0; transform-origin: 0 0; pointer-events: none; }
+.pdf-mark { position: absolute; transform-origin: 0 0; background: rgba(255, 214, 0, .45); border-radius: 1px; }
+.pdf-mark.current { background: rgba(255, 120, 0, .6); outline: 1px solid #e05a00; }
+.pdf-status { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); background: rgba(0,0,0,.75); color: #fff; padding: 10px 16px; border-radius: 10px; max-width: 80%; text-align: center; }
+.pdf-status[hidden] { display: none; }
+.doc-viewer iframe[hidden] { display: none; }

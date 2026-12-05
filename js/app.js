@@ -1,5 +1,5 @@
 /* Site Review: main app (screens, folders, camera, notes). No build step; plain JS. */
-const APP_VERSION = '0.4.0';
+const APP_VERSION = '0.5.0';
 
 /* ---------- Small helpers ---------- */
 const $ = (sel, el = document) => el.querySelector(sel);
@@ -323,26 +323,78 @@ async function showDocs(projectId) {
   });
 }
 
-// Full-screen viewer: the iPhone's own PDF display inside the app, with a Close button
-// (opening the file directly would leave the home-screen app with no way back).
+// Full-screen viewer. PDFs use the built-in viewer (all pages, pinch zoom, find);
+// other files show in a frame. "Open in…" hands the file to another app.
 let docUrl = null;
+const isPdf = (d) => d.type === 'application/pdf' || /\.pdf$/i.test(d.name);
+
 async function openDoc(d) {
   const row = await DB.get('docFiles', d.id);
   if (!row) return alert('This file is missing. Remove it and add it again.');
   const file = new File([row.blob], d.name, { type: d.type || row.blob.type || 'application/octet-stream' });
-  if (docUrl) URL.revokeObjectURL(docUrl);
-  docUrl = URL.createObjectURL(file);
   $('#docName').textContent = d.name;
-  $('#docFrame').src = docUrl;
-  $('#docViewer').hidden = false;
   $('#docShare').onclick = () => Export.share(file);
+  $('#docViewer').hidden = false;
+  closeFind();
+  const pdf = isPdf(d);
+  $('#pdfTools').hidden = !pdf;
+  $('#pdfScroll').hidden = !pdf;
+  $('#docFrame').hidden = pdf;
+  if (pdf) {
+    try {
+      await PdfViewer.open(row.blob, $('#docViewer'));
+    } catch (err) {
+      console.error(err);
+      $('.pdf-status').hidden = false;
+      $('.pdf-status').textContent = 'Could not open this PDF here. Tap "Open in…" to view it in another app.';
+    }
+  } else {
+    docUrl = URL.createObjectURL(file);
+    $('#docFrame').src = docUrl;
+  }
 }
+
 function closeDoc() {
   $('#docViewer').hidden = true;
+  PdfViewer.close();
   $('#docFrame').src = 'about:blank';
   if (docUrl) { URL.revokeObjectURL(docUrl); docUrl = null; }
 }
 $('#docClose').onclick = closeDoc;
+$('#zoomIn').onclick = () => PdfViewer.zoomBy(1.5);
+$('#zoomOut').onclick = () => PdfViewer.zoomBy(1 / 1.5);
+PdfViewer.attachGestures($('#pdfScroll'));
+
+/* Find in document */
+function closeFind() {
+  $('#findBar').hidden = true;
+  $('#pdfTools').classList.remove('hidden-by-find');
+  $('#findInput').value = '';
+  $('#findCount').textContent = '';
+  lastFind = '';
+  PdfViewer.clearSearch();
+}
+$('#findBtn').onclick = () => {
+  $('#findBar').hidden = false;
+  $('#pdfTools').classList.add('hidden-by-find');
+  $('#findInput').focus();
+};
+$('#findDone').onclick = closeFind;
+let lastFind = '';
+const runFind = async () => {
+  const q = $('#findInput').value;
+  if (q === lastFind) return; // already searched (Enter after typing)
+  lastFind = q;
+  if (!q.trim()) { PdfViewer.clearSearch(); $('#findCount').textContent = ''; return; }
+  const n = await PdfViewer.search(q, (i) => { $('#findCount').textContent = `Searching p.${i + 1}…`; });
+  if ($('#findInput').value !== q) return; // a newer search is running
+  $('#findCount').textContent = n ? `1 of ${n}` : 'No matches';
+};
+$('#findBar').onsubmit = (e) => { e.preventDefault(); $('#findInput').blur(); runFind(); };
+$('#findInput').addEventListener('input', debounce(runFind, 500));
+const showStep = (r) => { if (r.total) $('#findCount').textContent = `${r.n} of ${r.total}`; };
+$('#findNext').onclick = () => showStep(PdfViewer.next());
+$('#findPrev').onclick = () => showStep(PdfViewer.prev());
 
 /* ---------- Folder list (shared by setup and visit screens) ---------- */
 function folderListHtml(folders, parentId, base, countFor) {

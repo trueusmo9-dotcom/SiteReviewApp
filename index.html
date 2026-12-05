@@ -54,7 +54,24 @@
       <span id="docName"></span>
       <button id="docShare" class="topbar-btn right">Open in…</button>
     </div>
-    <iframe id="docFrame" title="Document"></iframe>
+    <div class="pdf-tools" id="pdfTools">
+      <button type="button" id="findBtn">🔍 Find</button>
+      <span class="pdf-pageno"></span>
+      <span class="pdf-zoom">
+        <button type="button" id="zoomOut" aria-label="Zoom out">−</button>
+        <button type="button" id="zoomIn" aria-label="Zoom in">+</button>
+      </span>
+    </div>
+    <form class="pdf-find" id="findBar" hidden>
+      <input type="search" id="findInput" placeholder="Find in document" enterkeyhint="search" autocomplete="off">
+      <span id="findCount"></span>
+      <button type="button" id="findPrev" aria-label="Previous match">‹</button>
+      <button type="button" id="findNext" aria-label="Next match">›</button>
+      <button type="button" id="findDone">Done</button>
+    </form>
+    <div class="pdf-scroll" id="pdfScroll"><div class="pdf-pages"></div></div>
+    <div class="pdf-status" hidden></div>
+    <iframe id="docFrame" title="Document" hidden></iframe>
   </div>
 
   <dialog id="fileDlg" class="sheet">
@@ -71,6 +88,7 @@
   <script src="js/db.js"></script>
   <script src="js/zip.js"></script>
   <script src="js/export.js"></script>
+  <script src="js/pdfviewer.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>
