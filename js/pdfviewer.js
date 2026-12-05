@@ -9,7 +9,12 @@
  */
 const PdfViewer = (() => {
   const BASE = new URL('vendor/pdfjs/', document.baseURI).href;
-  const MAX_PIXELS = 10e6; // per page canvas; iPhones refuse canvases much bigger than ~16M pixels
+  // Memory budget. iPhones kill a web app that uses too much memory, and big drawing sheets are
+  // huge, so each page is drawn once at modest resolution, and when you zoom in only the part
+  // on screen is redrawn sharp ("detail" layer). At most a few canvases exist at any time.
+  const BASE_PIXELS = 4e6; // whole-page drawing
+  const DETAIL_PIXELS = 6e6; // the on-screen part when zoomed in
+  const DPR = Math.min(window.devicePixelRatio || 1, 2.5);
   const MIN_ZOOM = 0.5;
   const MAX_ZOOM = 10;
   const PAD = 8;
@@ -99,7 +104,7 @@ const PdfViewer = (() => {
         else { visible.delete(i); release(pages[i]); }
       }
       renderVisible();
-    }, { root: el.scroll, rootMargin: '60% 30%' });
+    }, { root: el.scroll, rootMargin: '25% 10%' });
     pages.forEach((p) => observer.observe(p.div));
     el.scroll.addEventListener('scroll', onScroll, { passive: true });
     onScroll();
@@ -111,6 +116,8 @@ const PdfViewer = (() => {
     if (observer) observer.disconnect();
     observer = null;
     if (el.scroll) el.scroll.removeEventListener('scroll', onScroll);
+    clearTimeout(detailTimer);
+    dropDetail();
     for (const p of pages) { if (p.task) p.task.cancel(); release(p); }
     pages = [];
     visible = new Set();
@@ -142,7 +149,60 @@ const PdfViewer = (() => {
     if (!p) return;
     if (p.task) { p.task.cancel(); p.task = null; }
     if (p.canvas) { p.canvas.width = p.canvas.height = 0; p.canvas.remove(); p.canvas = null; }
+    if (detail.page === p) dropDetail();
     p.scale = 0;
+    try { p.proxy.cleanup(); } catch { /* still busy; freed later */ }
+  }
+
+  /* ---------- Sharp detail for the on-screen area when zoomed in ---------- */
+  const detail = { page: null, canvas: null, task: null, token: 0 };
+  let detailTimer = null;
+
+  function dropDetail() {
+    detail.token++;
+    if (detail.task) { detail.task.cancel(); detail.task = null; }
+    if (detail.canvas) { detail.canvas.width = detail.canvas.height = 0; detail.canvas.remove(); detail.canvas = null; }
+    detail.page = null;
+  }
+
+  function scheduleDetail() {
+    clearTimeout(detailTimer);
+    detailTimer = setTimeout(renderDetail, 300);
+  }
+
+  async function renderDetail() {
+    const p = pages[pageNow];
+    if (!p || !doc) return;
+    const need = cssScale(p) * DPR;
+    if (p.scale && p.scale >= need * 0.9) { dropDetail(); return; } // whole page is already sharp
+    const sc = el.scroll;
+    const x0 = Math.max(0, sc.scrollLeft - p.div.offsetLeft);
+    const y0 = Math.max(0, sc.scrollTop - p.div.offsetTop);
+    const x1 = Math.min(p.div.offsetWidth, sc.scrollLeft + sc.clientWidth - p.div.offsetLeft);
+    const y1 = Math.min(p.div.offsetHeight, sc.scrollTop + sc.clientHeight - p.div.offsetTop);
+    if (x1 - x0 < 2 || y1 - y0 < 2) { dropDetail(); return; }
+    let k = DPR;
+    if ((x1 - x0) * (y1 - y0) * k * k > DETAIL_PIXELS) k = Math.sqrt(DETAIL_PIXELS / ((x1 - x0) * (y1 - y0)));
+    dropDetail();
+    const token = detail.token;
+    const vp = p.proxy.getViewport({ scale: cssScale(p) * k, offsetX: -x0 * k, offsetY: -y0 * k });
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.floor((x1 - x0) * k);
+    canvas.height = Math.floor((y1 - y0) * k);
+    canvas.className = 'pdf-detail';
+    detail.task = p.proxy.render({ canvasContext: canvas.getContext('2d'), viewport: vp, canvas });
+    try {
+      await detail.task.promise;
+    } catch {
+      canvas.width = canvas.height = 0;
+      return;
+    }
+    if (token !== detail.token || !doc) { canvas.width = canvas.height = 0; return; }
+    detail.task = null;
+    detail.page = p;
+    detail.canvas = canvas;
+    Object.assign(canvas.style, { left: x0 + 'px', top: y0 + 'px', width: x1 - x0 + 'px', height: y1 - y0 + 'px' });
+    p.div.insertBefore(canvas, p.layer);
   }
 
   let rendering = false;
@@ -167,8 +227,8 @@ const PdfViewer = (() => {
 
   async function renderPage(p) {
     if (!p) return;
-    let s = cssScale(p) * Math.min(window.devicePixelRatio || 1, 3);
-    if (p.w * p.h * s * s > MAX_PIXELS) s = Math.sqrt(MAX_PIXELS / (p.w * p.h));
+    let s = cssScale(p) * DPR;
+    if (p.w * p.h * s * s > BASE_PIXELS) s = Math.sqrt(BASE_PIXELS / (p.w * p.h));
     if (Math.abs(p.scale - s) / s < 0.05) return;
     const vp = p.proxy.getViewport({ scale: s });
     const canvas = document.createElement('canvas');
@@ -187,6 +247,7 @@ const PdfViewer = (() => {
     if (p.canvas) { p.canvas.width = p.canvas.height = 0; p.canvas.remove(); }
     p.canvas = canvas;
     p.scale = s;
+    scheduleDetail();
     p.div.prepend(canvas);
   }
 
@@ -200,6 +261,7 @@ const PdfViewer = (() => {
     const cy = el.scroll.scrollTop + sy;
     const r = z / zoom;
     zoom = z;
+    dropDetail();
     layout();
     el.scroll.scrollLeft = cx * r - sx;
     el.scroll.scrollTop = cy * r - sy;
@@ -259,6 +321,7 @@ const PdfViewer = (() => {
     let i = pages.findIndex((p) => p.div.offsetTop + p.div.offsetHeight > mid);
     if (i < 0) i = pages.length - 1;
     pageNow = i;
+    scheduleDetail();
     if (el.pageNo) el.pageNo.textContent = `${i + 1} / ${pages.length}`;
   }
 

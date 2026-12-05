@@ -1,5 +1,5 @@
 /* Site Review: main app (screens, folders, camera, notes). No build step; plain JS. */
-const APP_VERSION = '0.5.0';
+const APP_VERSION = '0.5.1';
 
 /* ---------- Small helpers ---------- */
 const $ = (sel, el = document) => el.querySelector(sel);
@@ -274,10 +274,15 @@ async function showDocs(projectId) {
     ${docs.length ? `<ul class="list docs">${docs.map((d) => `
       <li data-id="${d.id}">
         <button class="doc-open" data-id="${d.id}">
-          <strong>${d.type === 'application/pdf' || /\.pdf$/i.test(d.name) ? '📕' : '📄'} ${esc(d.name)}</strong>
+          <strong>${isPdf(d) ? '📕' : '📄'} ${esc(d.name)}</strong>
           <small>${fmtSize(d.size)} · added ${esc(fmtDate(d.createdAt))}</small>
+          ${d.tooBig ? '<small class="warn">Too big for the built-in viewer on this phone. Tapping opens it in another app.</small>' : ''}
         </button>
-        <button class="doc-del" data-id="${d.id}" aria-label="Remove">Remove</button>
+        <div class="doc-actions">
+          ${d.tooBig ? `<button class="doc-view" data-id="${d.id}">Try built-in viewer</button>` : ''}
+          <button class="doc-ext" data-id="${d.id}">Open in another app</button>
+          <button class="doc-del" data-id="${d.id}">Remove</button>
+        </div>
       </li>`).join('')}</ul>`
     : `<div class="empty"><p>Add the acoustical design report and the mechanical or architectural drawings.</p>
        <p>They're saved on this phone, so they open on site with no signal.</p></div>`}
@@ -310,9 +315,15 @@ async function showDocs(projectId) {
     toast('Saved');
     route();
   };
+  const docById = (id) => docs.find((d) => d.id === id);
   view.querySelectorAll('.doc-open').forEach((b) => {
-    b.onclick = () => openDoc(docs.find((d) => d.id === b.dataset.id));
+    b.onclick = () => {
+      const d = docById(b.dataset.id);
+      if (d.tooBig) shareDoc(d); else openDoc(d);
+    };
   });
+  view.querySelectorAll('.doc-view').forEach((b) => { b.onclick = () => openDoc(docById(b.dataset.id)); });
+  view.querySelectorAll('.doc-ext').forEach((b) => { b.onclick = () => shareDoc(docById(b.dataset.id)); });
   view.querySelectorAll('.doc-del').forEach((b) => {
     b.onclick = async () => {
       const d = docs.find((x) => x.id === b.dataset.id);
@@ -328,12 +339,46 @@ async function showDocs(projectId) {
 let docUrl = null;
 const isPdf = (d) => d.type === 'application/pdf' || /\.pdf$/i.test(d.name);
 
-async function openDoc(d) {
+async function docFile(d) {
   const row = await DB.get('docFiles', d.id);
-  if (!row) return alert('This file is missing. Remove it and add it again.');
-  const file = new File([row.blob], d.name, { type: d.type || row.blob.type || 'application/octet-stream' });
+  if (!row) { alert('This file is missing. Remove it and add it again.'); return null; }
+  return new File([row.blob], d.name, { type: d.type || row.blob.type || 'application/octet-stream' });
+}
+
+// Hand a document to another app (Files, Acrobat, PDF Expert…) through the share sheet.
+// Never falls back to a download: in a home-screen app that leaves you stuck with no way back.
+async function shareDoc(d) {
+  const file = await docFile(d);
+  if (!file) return;
+  const hint = 'Tap <b>Save or share</b>, then pick your PDF app (for example Acrobat or PDF Expert), or <b>Save to Files</b>.';
+  if (navigator.canShare?.({ files: [file] })) {
+    try { await navigator.share({ files: [file] }); return; } catch (err) {
+      if (err.name === 'AbortError') return;
+      // The tap "expired" while the file loaded: offer a fresh button to tap.
+    }
+  }
+  makeFile(async () => file, 'Open in another app', hint);
+}
+
+// If the app restarts while a document is open, the phone ran out of memory showing it.
+// Remember that, and send that document to another app next time.
+const VIEWING_KEY = 'site-review-viewing-doc';
+async function checkViewerCrash() {
+  const id = localStorage.getItem(VIEWING_KEY);
+  if (!id) return;
+  localStorage.removeItem(VIEWING_KEY);
+  const d = await DB.get('docs', id);
+  if (!d) return;
+  await DB.put('docs', { ...d, tooBig: true });
+  alert(`"${d.name}" was too big for the built-in viewer and closed the app. From now on, tapping it opens it in another app (you can still try the built-in viewer from its row).`);
+}
+
+async function openDoc(d) {
+  const file = await docFile(d);
+  if (!file) return;
+  if (isPdf(d)) localStorage.setItem(VIEWING_KEY, d.id);
   $('#docName').textContent = d.name;
-  $('#docShare').onclick = () => Export.share(file);
+  $('#docShare').onclick = () => shareDoc(d);
   $('#docViewer').hidden = false;
   closeFind();
   const pdf = isPdf(d);
@@ -342,7 +387,7 @@ async function openDoc(d) {
   $('#docFrame').hidden = pdf;
   if (pdf) {
     try {
-      await PdfViewer.open(row.blob, $('#docViewer'));
+      await PdfViewer.open(file, $('#docViewer'));
     } catch (err) {
       console.error(err);
       $('.pdf-status').hidden = false;
@@ -355,6 +400,7 @@ async function openDoc(d) {
 }
 
 function closeDoc() {
+  localStorage.removeItem(VIEWING_KEY);
   $('#docViewer').hidden = true;
   PdfViewer.close();
   $('#docFrame').src = 'about:blank';
@@ -818,6 +864,8 @@ if ('serviceWorker' in navigator) {
     });
   });
 }
+
+checkViewerCrash().then(() => { if (location.hash.startsWith('#/docs/')) route(); });
 
 // Ask the browser not to clear our data when space is low.
 navigator.storage?.persist?.().catch(() => {});
