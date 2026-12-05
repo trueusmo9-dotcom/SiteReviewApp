@@ -4,10 +4,10 @@
  * Data model (kept simple and ready for report generation later):
  *   projects : { id, name, number, client, address, createdAt, updatedAt }
  *   visits   : { id, projectId, date, purpose, attendees, notes, createdAt, updatedAt }
- *   photos   : { id, projectId, visitId, seq, createdAt, updatedAt, takenAt,
- *                location, tags[], notes, itemType,
- *                reading: { value, weighting, metric } | null,
- *                width, height }
+ *   folders  : { id, projectId, parentId (null = top level), name, createdAt, updatedAt }
+ *              Set up per project (e.g. "L6" > "Suite 604"), reused on every visit.
+ *   photos   : { id, projectId, visitId, folderId (null = not in a folder), seq,
+ *                createdAt, updatedAt, takenAt, title, notes, width, height }
  *   images   : { id (same as photo id), full: Blob (JPEG), thumb: Blob (JPEG) }
  *   settings : { key, value }
  *
@@ -15,7 +15,7 @@
  */
 const DB = (() => {
   const NAME = 'site-review';
-  const VERSION = 1;
+  const VERSION = 2;
   let dbp = null;
 
   function open() {
@@ -38,6 +38,10 @@ const DB = (() => {
         }
         if (!db.objectStoreNames.contains('images')) {
           db.createObjectStore('images', { keyPath: 'id' });
+        }
+        if (!db.objectStoreNames.contains('folders')) {
+          const s = db.createObjectStore('folders', { keyPath: 'id' });
+          s.createIndex('projectId', 'projectId');
         }
         if (!db.objectStoreNames.contains('settings')) {
           db.createObjectStore('settings', { keyPath: 'key' });
@@ -104,9 +108,29 @@ const DB = (() => {
     return done(tx);
   }
 
+  // Deleting a folder keeps its photos and subfolders: they move up one level.
+  async function deleteFolder(id) {
+    const f = await get('folders', id);
+    if (!f) return;
+    const parent = f.parentId || null;
+    const [folders, photos] = await Promise.all([
+      byIndex('folders', 'projectId', f.projectId), byIndex('photos', 'projectId', f.projectId)]);
+    const db = await open();
+    const tx = db.transaction(['folders', 'photos'], 'readwrite');
+    for (const c of folders) if (c.parentId === id) tx.objectStore('folders').put({ ...c, parentId: parent });
+    for (const p of photos) if (p.folderId === id) tx.objectStore('photos').put({ ...p, folderId: parent });
+    tx.objectStore('folders').delete(id);
+    return done(tx);
+  }
+
   async function deleteProject(id) {
     const visits = await byIndex('visits', 'projectId', id);
     for (const v of visits) await deleteVisit(v.id);
+    const folders = await byIndex('folders', 'projectId', id);
+    const db = await open();
+    const tx = db.transaction('folders', 'readwrite');
+    for (const f of folders) tx.objectStore('folders').delete(f.id);
+    await done(tx);
     return wrap((await store('projects', 'readwrite')).delete(id));
   }
 
@@ -129,5 +153,5 @@ const DB = (() => {
     return wrap((await store('settings', 'readwrite')).put({ key, value }));
   }
 
-  return { open, uid, get, all, byIndex, put, addPhoto, deletePhoto, deleteVisit, deleteProject, getSetting, setSetting };
+  return { open, uid, get, all, byIndex, put, addPhoto, deletePhoto, deleteVisit, deleteFolder, deleteProject, getSetting, setSetting };
 })();

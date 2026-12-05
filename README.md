@@ -4,16 +4,15 @@ A home-screen app for acoustical site visits: take photos in the building and ad
 It runs in Safari on iPhone and is installed with **Add to Home Screen**, so no App Store is needed.
 Everything is stored on the phone (IndexedDB) and works offline once opened.
 
-## What's in this first version
+## What it does
 
 - **Projects** (name, project number, client, address)
-- **Site visits** per project (date, purpose, attendees, general notes)
-- **Photos** taken straight from the camera, or picked from the photo library. Each photo is numbered in order.
-- **Notes on each photo**: location/room (remembers rooms used in the project and carries the last one forward),
-  type (Observation, Deficiency, Recommendation, Follow-up), tags, free-text notes (dictation works),
-  and an optional sound level reading (value, dBA/dBC/dBZ, Leq/Lmax/L90/L10/NC/RC).
-- **Settings**: your name, editable tag list, photo size saved.
-- Fields marked *draft field* in the app are first guesses and will change once the field list is confirmed.
+- **Folders** per project, set up before you go on site: levels (P1, L6, MPH, Roof…) with rooms or areas
+  inside them (Suite 604, Electrical room…). Any depth. They're reused on every visit.
+- **Site visits** per project (date, optional purpose)
+- **Photos**: open a folder during a visit and tap **Take photo**; the photo goes in that folder.
+  After taking it you can change the folder (or make a new one) from a drop-down, and type a title and notes.
+- **Settings**: your name, photo size saved.
 
 Reports and export are the next phase. The data model in `js/db.js` is already set up for them.
 
