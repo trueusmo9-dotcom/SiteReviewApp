@@ -72,6 +72,7 @@ const Astc = (() => {
             <small>${[m.level !== '' && m.level != null ? esc(m.level) + ' dB' : '', `Page ${m.page + 1}`].filter(Boolean).join(' · ')}</small></span>
           </button></li>`).join('')}</ul>`
       : `<p class="hint">No files marked yet. Open the drawing, tap a type, then tap where the file was taken.</p>`}
+      ${doc ? '<button class="btn secondary wide" id="exportPdf">📄 Export marked-up PDF</button>' : ''}
       <h3 class="section-title">Notes for this test</h3>
       <form class="note-form" id="astcNotes" autocomplete="off">
         <textarea name="notes" rows="6" placeholder="Rooms, partition, meter settings, conditions… (Tip: tap the mic on the keyboard to dictate.)">${esc(test.notes)}</textarea>
@@ -92,6 +93,16 @@ const Astc = (() => {
     const openIt = async (focus) => { await saveNotes.flush(); openDrawing(test, focus); };
     $('#openDrawing').onclick = () => (doc ? openIt() : pickDrawing(test, pdfs));
     if (doc) $('#changeDoc').onclick = () => pickDrawing(test, pdfs);
+    if (doc) {
+      $('#exportPdf').onclick = async () => {
+        await saveNotes.flush();
+        makeFile(async (prog) => {
+          const file = await docFile(doc);
+          if (!file) throw new Error('The drawing is missing from this phone. Choose it again.');
+          return AstcPdf.build(test, p, doc, file, prog);
+        }, 'Marked-up PDF ready', 'Tap <b>Save or share</b>, then pick <b>Save to Files</b>, <b>Drive</b> or <b>Mail</b>.');
+      };
+    }
     view.querySelectorAll('.astc-list button').forEach((b) => {
       b.onclick = () => (doc ? openIt(test.markers.find((m) => m.id === b.dataset.id)) : pickDrawing(test, pdfs));
     });

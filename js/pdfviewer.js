@@ -41,27 +41,17 @@ const PdfViewer = (() => {
     return lib;
   }
 
-  /* ---------- Open / close ---------- */
-  async function open(blob, container) {
-    await close();
-    el = {
-      scroll: container.querySelector('.pdf-scroll'),
-      pages: container.querySelector('.pdf-pages'),
-      status: container.querySelector('.pdf-status'),
-      pageNo: container.querySelector('.pdf-pageno'),
-    };
-    el.pages.innerHTML = '';
-    setStatus('Opening…');
+  // Start loading a PDF, handing pdf.js the file piece by piece straight from storage.
+  // Returns the pdf.js loading task (await task.promise; call task.destroy() when done).
+  async function load(blob) {
     const pdfjs = await loadLib();
-
-    // Hand pdf.js the file piece by piece straight from storage.
     class BlobTransport extends pdfjs.PDFDataRangeTransport {
       requestDataRange(begin, end) {
         blob.slice(begin, end).arrayBuffer().then((buf) => this.onDataRange(begin, new Uint8Array(buf)));
       }
     }
     const first = new Uint8Array(await blob.slice(0, Math.min(blob.size, 65536)).arrayBuffer());
-    const task = pdfjs.getDocument({
+    return pdfjs.getDocument({
       range: new BlobTransport(blob.size, first),
       length: blob.size,
       rangeChunkSize: 1 << 20,
@@ -75,6 +65,20 @@ const PdfViewer = (() => {
       isEvalSupported: false,
       enableScripting: false,
     });
+  }
+
+  /* ---------- Open / close ---------- */
+  async function open(blob, container) {
+    await close();
+    el = {
+      scroll: container.querySelector('.pdf-scroll'),
+      pages: container.querySelector('.pdf-pages'),
+      status: container.querySelector('.pdf-status'),
+      pageNo: container.querySelector('.pdf-pageno'),
+    };
+    el.pages.innerHTML = '';
+    setStatus('Opening…');
+    const task = await load(blob);
     loading = task;
     doc = await task.promise;
 
@@ -437,7 +441,7 @@ const PdfViewer = (() => {
     });
   }
 
-  return { open, close, pageDiv, showPoint, setTapHandler: (fn) => { tapHandler = fn || null; },
+  return { load, open, close, pageDiv, showPoint, setTapHandler: (fn) => { tapHandler = fn || null; },
     get pageCount() { return pages.length; }, setZoom, zoomBy: (f) => setZoom(zoom * f), attachGestures, search, next, prev, clearSearch,
     get zoom() { return zoom; } };
 })();

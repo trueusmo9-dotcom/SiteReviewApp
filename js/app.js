@@ -1,5 +1,5 @@
 /* Site Review: main app (screens, folders, camera, notes). No build step; plain JS. */
-const APP_VERSION = '0.6.0';
+const APP_VERSION = '0.7.0';
 
 /* ---------- Small helpers ---------- */
 const $ = (sel, el = document) => el.querySelector(sel);

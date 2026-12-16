@@ -9,7 +9,7 @@
  *
  * Bump CACHE only if you change this file's logic.
  */
-const CACHE = 'site-review-v6';
+const CACHE = 'site-review-v7';
 const SHELL = [
   './',
   'index.html',
@@ -19,6 +19,7 @@ const SHELL = [
   'js/export.js',
   'js/pdfviewer.js',
   'js/app.js',
+  'js/astcpdf.js',
   'js/astc.js',
   'vendor/pdfjs/pdf.min.mjs',
   'vendor/pdfjs/pdf.worker.min.mjs',
