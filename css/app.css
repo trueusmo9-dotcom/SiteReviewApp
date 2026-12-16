@@ -167,3 +167,52 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--brand-2); o
 .doc-actions button { background: none; border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font-size: 14px; color: var(--brand-2); }
 .doc-actions .doc-del { color: var(--danger); border: 0; border-left: 0; margin-left: auto; padding: 6px 4px; }
 .doc-open .warn { color: #a86b00; }
+
+/* ASTC tests: marker colours per type */
+[data-type="source"] { --mk: #d62828; }
+[data-type="receiver"] { --mk: #1d6fd6; }
+[data-type="ambient"] { --mk: #2a9d3f; }
+[data-type="reverb"] { --mk: #8e44ad; }
+[data-type] > i { display: inline-block; width: 12px; height: 12px; border-radius: 50%; background: var(--mk); margin-right: 6px; vertical-align: -1px; }
+
+.astc-bar { background: #e9edf2; border-bottom: 1px solid #cfd6de; color: #1b1f24; padding: 6px 8px; }
+.astc-bar[hidden] { display: none; }
+.astc-types { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.astc-types button { border: 2px solid var(--mk); background: #fff; color: #1b1f24; border-radius: 10px; min-height: 40px; padding: 4px 2px; font-size: 14px; font-weight: 600; white-space: nowrap; }
+.astc-types button.on { background: var(--mk); color: #fff; }
+.astc-types button.on > i { background: #fff; }
+.astc-hint { font-size: 13px; color: #4b5563; text-align: center; padding-top: 4px; }
+
+.astc-layer { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
+.astc-pin { position: absolute; transform: translate(-50%, -50%); pointer-events: auto; touch-action: none;
+  min-width: 28px; height: 28px; padding: 0 6px; border-radius: 14px; border: 2px solid #fff; background: var(--mk); color: #fff;
+  font: 700 13px/24px -apple-system, BlinkMacSystemFont, sans-serif; text-align: center; box-shadow: 0 1px 4px rgba(0,0,0,.5);
+  -webkit-user-select: none; user-select: none; }
+.astc-pin.new { opacity: .7; }
+.astc-pin.dragging { transform: translate(-50%, -50%) scale(1.4); box-shadow: 0 4px 12px rgba(0,0,0,.5); }
+.astc-pin.flash { animation: astc-flash .5s ease-in-out 4; }
+@keyframes astc-flash { 50% { transform: translate(-50%, -50%) scale(1.6); } }
+
+.seg.four { grid-template-columns: repeat(2, 1fr); }
+.astc-seg button { border-width: 2px; border-color: var(--mk); font-weight: 600; }
+.astc-seg button.on { background: var(--mk); border-color: var(--mk); color: #fff; }
+.astc-seg button.on > i { background: #fff; }
+.btn.danger-link.slim { margin: 0 auto; min-height: 40px; }
+.btn.danger-link[hidden] { display: none; }
+
+.astc-doc { display: flex; flex-direction: column; }
+.astc-doc strong { overflow-wrap: anywhere; }
+.astc-doc small { color: var(--muted); }
+.astc-doc .btn.link { margin: 4px 0 0; align-self: flex-start; }
+.warn { color: #a86b00; }
+.astc-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 0 4px 8px; font-size: 14px; color: var(--muted); }
+.astc-list button { display: flex; align-items: center; gap: 12px; width: 100%; background: none; border: 0; padding: 10px 16px; text-align: left; min-height: 56px; }
+.astc-list button > span:last-child { display: flex; flex-direction: column; }
+.astc-list small { color: var(--muted); }
+.astc-dot { flex: none; min-width: 32px; height: 32px; padding: 0 6px; border-radius: 16px; background: var(--mk); color: #fff; font-weight: 700; font-size: 14px; display: grid; place-items: center; }
+
+.pick-list { display: flex; flex-direction: column; gap: 6px; max-height: 40vh; overflow: auto; }
+.pick-list button { display: flex; flex-direction: column; text-align: left; border: 1px solid var(--line); background: var(--card); border-radius: 10px; padding: 10px 12px; }
+.pick-list button.on { border: 2px solid var(--brand-2); }
+.pick-list small { color: var(--muted); }
+.sheet-actions.one { grid-template-columns: 1fr; }

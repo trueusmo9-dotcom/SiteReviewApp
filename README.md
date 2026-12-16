@@ -20,6 +20,10 @@ Everything is stored on the phone (IndexedDB) and works offline once opened.
   Google Drive. Stored on the phone for offline use. PDFs open in a built-in viewer (pdf.js): scroll all pages, pinch or
   double-tap to zoom, **Find** to search the text. **Open in…** hands a file to another app.
   Not included in backups; remove old ones to free space.
+- **ASTC tests** per project: pick or add the floor plan PDF, tap a type (Source, Receiver, Ambient, Reverb; each its
+  own colour), then tap the drawing where the Norsonic file was taken and enter the file number and an optional sound
+  level (dB). Tap a marker to edit or delete it, drag it to move it. Notes for the whole test. Markers and notes are in
+  backups; the PDF stays in Documents. (Report export comes later; data is in the `astcTests` store, see `js/db.js`.)
 - **Settings**: your name, photo size saved.
 
 ## Install on iPhone
@@ -46,6 +50,7 @@ One-time setup: Settings → Pages → Source: **GitHub Actions**.
 - `css/app.css`: styles (light and dark mode)
 - `js/db.js`: on-device storage and data model
 - `js/app.js`: screens, camera, notes
+- `js/astc.js`: ASTC tests (markers on drawings)
 - `js/zip.js`, `js/export.js`: Word report, backup and restore
 - `js/pdfviewer.js`, `vendor/pdfjs/`: PDF viewer (pdf.js, Apache-2.0)
 - `sw.js`: offline support and updates

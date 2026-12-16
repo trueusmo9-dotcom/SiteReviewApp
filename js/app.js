@@ -1,5 +1,5 @@
 /* Site Review: main app (screens, folders, camera, notes). No build step; plain JS. */
-const APP_VERSION = '0.5.1';
+const APP_VERSION = '0.6.0';
 
 /* ---------- Small helpers ---------- */
 const $ = (sel, el = document) => el.querySelector(sel);
@@ -147,7 +147,7 @@ function go(hash) {
 
 async function route() {
   releaseUrls();
-  if (!$('#docViewer').hidden) closeDoc();
+  if (!$('#docViewer').hidden) closeDoc(true);
   window.scrollTo(0, 0);
   const [, screen, id, sub] = (location.hash || '#/').split('/');
   try {
@@ -157,6 +157,7 @@ async function route() {
     else if (screen === 'visit') await showVisit(id, sub || null);
     else if (screen === 'photo') await showPhoto(id);
     else if (screen === 'settings') await showSettings();
+    else if (screen === 'astc') await Astc.show(id);
     else await showProjects();
   } catch (err) {
     console.error(err);
@@ -199,9 +200,10 @@ async function showProject(id) {
   const p = await DB.get('projects', id);
   if (!p) return go('#/');
   setBar({ title: p.name, back: '#/', action: { label: 'Edit', onClick: async () => { if (await editProject(p)) route(); } } });
-  const [visitsRaw, photos, folders, docs] = await Promise.all([
+  const [visitsRaw, photos, folders, docs, tests] = await Promise.all([
     DB.byIndex('visits', 'projectId', id), DB.byIndex('photos', 'projectId', id), DB.byIndex('folders', 'projectId', id),
-    DB.byIndex('docs', 'projectId', id)]);
+    DB.byIndex('docs', 'projectId', id), DB.byIndex('astcTests', 'projectId', id)]);
+  tests.sort((a, b) => (b.date || '').localeCompare(a.date || '') || b.createdAt - a.createdAt);
   const docsSize = docs.reduce((n, d) => n + d.size, 0);
   const visits = visitsRaw.sort((a, b) => (b.date || '').localeCompare(a.date || '') || b.createdAt - a.createdAt);
   const count = (vid) => photos.filter((ph) => ph.visitId === vid).length;
@@ -222,6 +224,13 @@ async function showProject(id) {
       <strong>📄 Reports and drawings</strong>
       <small>${docs.length ? `${plural(docs.length, 'file')} · ${fmtSize(docsSize)}` : 'Add the design report and drawings to open them on site'}</small>
     </a></li></ul>
+    <h3 class="section-title">ASTC tests</h3>
+    ${tests.length ? `<ul class="list">${tests.map((t) => `
+      <li><a href="#/astc/${t.id}">
+        <strong>📍 ${esc(t.name)}</strong>
+        <small>${esc([fmtDate(t.date), plural(t.markers.length, 'file')].filter(Boolean).join(' · '))}</small>
+      </a></li>`).join('')}</ul>` : ''}
+    <button class="btn link" id="newAstc">+ New ASTC test</button>
     <h3 class="section-title">Site visits</h3>
     ${visits.length ? `<ul class="list">${visits.map((v) => `
       <li><a href="#/visit/${v.id}">
@@ -237,6 +246,7 @@ async function showProject(id) {
     const v = await editVisit({ projectId: id, date: today(), reviewNo: String(nextNo) });
     if (v) { await DB.put('projects', p); go('#/visit/' + v.id); }
   };
+  $('#newAstc').onclick = () => Astc.create(id);
   $('#delProject').onclick = async () => {
     if (!confirm(`Delete "${p.name}" and all its folders, visits and photos? This cannot be undone.`)) return;
     await DB.deleteProject(id);
@@ -375,7 +385,9 @@ async function checkViewerCrash() {
 
 async function openDoc(d) {
   const file = await docFile(d);
-  if (!file) return;
+  if (!file) return false;
+  $('#astcBar').hidden = true;
+  PdfViewer.setTapHandler(null);
   if (isPdf(d)) localStorage.setItem(VIEWING_KEY, d.id);
   $('#docName').textContent = d.name;
   $('#docShare').onclick = () => shareDoc(d);
@@ -392,21 +404,31 @@ async function openDoc(d) {
       console.error(err);
       $('.pdf-status').hidden = false;
       $('.pdf-status').textContent = 'Could not open this PDF here. Tap "Open in…" to view it in another app.';
+      return false;
     }
   } else {
     docUrl = URL.createObjectURL(file);
     $('#docFrame').src = docUrl;
   }
+  return true;
 }
 
-function closeDoc() {
+// Called once when the viewer closes (the ASTC screen uses it to refresh its list).
+let onDocClose = null;
+
+function closeDoc(navigating = false) {
   localStorage.removeItem(VIEWING_KEY);
   $('#docViewer').hidden = true;
+  $('#astcBar').hidden = true;
+  PdfViewer.setTapHandler(null);
+  const cb = onDocClose;
+  onDocClose = null;
+  if (cb && !navigating) cb();
   PdfViewer.close();
   $('#docFrame').src = 'about:blank';
   if (docUrl) { URL.revokeObjectURL(docUrl); docUrl = null; }
 }
-$('#docClose').onclick = closeDoc;
+$('#docClose').onclick = () => closeDoc();
 $('#zoomIn').onclick = () => PdfViewer.zoomBy(1.5);
 $('#zoomOut').onclick = () => PdfViewer.zoomBy(1 / 1.5);
 PdfViewer.attachGestures($('#pdfScroll'));
@@ -865,9 +887,11 @@ if ('serviceWorker' in navigator) {
   });
 }
 
-checkViewerCrash().then(() => { if (location.hash.startsWith('#/docs/')) route(); });
-
 // Ask the browser not to clear our data when space is low.
 navigator.storage?.persist?.().catch(() => {});
 
-route();
+// Start once every script (astc.js too) has loaded.
+window.addEventListener('DOMContentLoaded', () => {
+  checkViewerCrash().then(() => { if (location.hash.startsWith('#/docs/') || location.hash.startsWith('#/astc/')) route(); });
+  route();
+});

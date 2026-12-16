@@ -12,12 +12,16 @@
  *   docFiles : { id (same as doc id), blob }  (kept on the phone, NOT in backups)
  *   images   : { id (same as photo id), full: Blob (JPEG), thumb: Blob (JPEG) }
  *   settings : { key, value }
+ *   astcTests: { id, projectId, name, date, notes, docId (the drawing PDF, from docs), createdAt, updatedAt,
+ *                markers: [{ id, page (0-based), x, y (0..1 across / down the page), fileNo (Norsonic file #),
+ *                            type ('source' | 'receiver' | 'ambient' | 'reverb'), level (dB, '' if none) }] }
+ *              ASTC field tests marked on a drawing. Backed up (the drawing itself is not).
  *
  * Photo metadata and image bytes are stored separately so lists stay fast.
  */
 const DB = (() => {
   const NAME = 'site-review';
-  const VERSION = 3;
+  const VERSION = 4;
   let dbp = null;
 
   function open() {
@@ -51,6 +55,10 @@ const DB = (() => {
         }
         if (!db.objectStoreNames.contains('docFiles')) {
           db.createObjectStore('docFiles', { keyPath: 'id' });
+        }
+        if (!db.objectStoreNames.contains('astcTests')) {
+          const s = db.createObjectStore('astcTests', { keyPath: 'id' });
+          s.createIndex('projectId', 'projectId');
         }
         if (!db.objectStoreNames.contains('settings')) {
           db.createObjectStore('settings', { keyPath: 'key' });
@@ -163,9 +171,11 @@ const DB = (() => {
     for (const v of visits) await deleteVisit(v.id);
     for (const d of await byIndex('docs', 'projectId', id)) await deleteDoc(d.id);
     const folders = await byIndex('folders', 'projectId', id);
+    const tests = await byIndex('astcTests', 'projectId', id);
     const db = await open();
-    const tx = db.transaction('folders', 'readwrite');
+    const tx = db.transaction(['folders', 'astcTests'], 'readwrite');
     for (const f of folders) tx.objectStore('folders').delete(f.id);
+    for (const t of tests) tx.objectStore('astcTests').delete(t.id);
     await done(tx);
     return wrap((await store('projects', 'readwrite')).delete(id));
   }
@@ -181,6 +191,8 @@ const DB = (() => {
     return meta;
   }
 
+  async function del(name, id) { return wrap((await store(name, 'readwrite')).delete(id)); }
+
   async function getSetting(key, fallback) {
     const row = await get('settings', key);
     return row ? row.value : fallback;
@@ -189,5 +201,5 @@ const DB = (() => {
     return wrap((await store('settings', 'readwrite')).put({ key, value }));
   }
 
-  return { open, uid, get, all, byIndex, put, putMany, addPhoto, addDoc, deleteDoc, deletePhoto, deleteVisit, deleteFolder, deleteProject, getSetting, setSetting };
+  return { open, uid, get, all, del, byIndex, put, putMany, addPhoto, addDoc, deleteDoc, deletePhoto, deleteVisit, deleteFolder, deleteProject, getSetting, setSetting };
 })();
