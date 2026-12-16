@@ -69,10 +69,57 @@
       <button type="button" id="findNext" aria-label="Next match">›</button>
       <button type="button" id="findDone">Done</button>
     </form>
+    <div class="astc-bar" id="astcBar" hidden>
+      <div class="astc-types">
+        <button type="button" data-type="source"><i></i>Source</button>
+        <button type="button" data-type="receiver"><i></i>Receiver</button>
+        <button type="button" data-type="ambient"><i></i>Ambient</button>
+        <button type="button" data-type="reverb"><i></i>Reverb</button>
+      </div>
+      <div class="astc-hint" id="astcHint">Tap a type, then tap the drawing where the file was taken.</div>
+    </div>
     <div class="pdf-scroll" id="pdfScroll"><div class="pdf-pages"></div></div>
     <div class="pdf-status" hidden></div>
     <iframe id="docFrame" title="Document" hidden></iframe>
   </div>
+
+  <dialog id="markerDlg" class="sheet">
+    <form method="dialog" id="markerForm" autocomplete="off">
+      <h2 id="markerTitle">Marker</h2>
+      <div class="field"><span>What was measured</span>
+        <div class="seg four astc-seg" id="markerType">
+          <button type="button" data-type="source"><i></i>Source</button>
+          <button type="button" data-type="receiver"><i></i>Receiver</button>
+          <button type="button" data-type="ambient"><i></i>Ambient</button>
+          <button type="button" data-type="reverb"><i></i>Reverb</button>
+        </div>
+      </div>
+      <label class="field"><span>File number (Norsonic)</span>
+        <input name="fileNo" inputmode="numeric" placeholder="e.g. 12" required>
+      </label>
+      <label class="field"><span>Sound level, dB (optional)</span>
+        <input name="level" inputmode="decimal" placeholder="e.g. 72.4">
+      </label>
+      <button type="button" class="btn danger-link slim" id="markerDel">Delete marker</button>
+      <div class="sheet-actions">
+        <button value="cancel" formnovalidate class="btn secondary">Cancel</button>
+        <button value="ok" class="btn primary">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="pickDlg" class="sheet">
+    <form method="dialog">
+      <h2>Choose the drawing</h2>
+      <div id="pickList" class="pick-list"></div>
+      <button type="button" class="btn primary" id="pickNew">+ Add a PDF from Files</button>
+      <p class="hint">The PDF is also saved in this project's Documents, kept on this phone (not in backups). Markers and notes are backed up.</p>
+      <div class="sheet-actions one">
+        <button value="cancel" class="btn secondary">Cancel</button>
+      </div>
+    </form>
+  </dialog>
+  <input type="file" id="astcPdfInput" accept="application/pdf,.pdf" hidden>
 
   <dialog id="fileDlg" class="sheet">
     <form method="dialog">
@@ -90,5 +137,6 @@
   <script src="js/export.js"></script>
   <script src="js/pdfviewer.js"></script>
   <script src="js/app.js"></script>
+  <script src="js/astc.js"></script>
 </body>
 </html>

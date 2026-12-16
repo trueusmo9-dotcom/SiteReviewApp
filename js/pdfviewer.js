@@ -31,6 +31,7 @@ const PdfViewer = (() => {
   let current = -1;
   let searchToken = 0;
   let el = {};
+  let tapHandler = null; // set while placing markers: single taps go here instead of double-tap zoom
 
   async function loadLib() {
     if (!lib) {
@@ -296,8 +297,8 @@ const PdfViewer = (() => {
         lastTap = 0;
         return;
       }
-      // Double-tap: zoom in to 3x there, or back to fit.
-      if (e.touches.length === 0 && e.changedTouches.length === 1) {
+      // Double-tap: zoom in to 3x there, or back to fit. (Off while placing markers.)
+      if (e.touches.length === 0 && e.changedTouches.length === 1 && !tapHandler) {
         const now = Date.now();
         if (now - lastTap < 300) {
           const rect = scroll.getBoundingClientRect();
@@ -306,6 +307,14 @@ const PdfViewer = (() => {
           lastTap = 0;
         } else lastTap = now;
       }
+    });
+    // Single tap on a page while placing a marker: report the page and where on it (0..1).
+    scroll.addEventListener('click', (e) => {
+      if (!tapHandler || !doc) return;
+      const pg = e.target.closest('.pdf-page');
+      if (!pg) return;
+      const r = pg.getBoundingClientRect();
+      tapHandler(Number(pg.dataset.i), (e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height);
     });
     // Stop iPhone's own page zoom while the viewer is open (it can't zoom back out).
     for (const ev of ['gesturestart', 'gesturechange']) {
@@ -414,6 +423,21 @@ const PdfViewer = (() => {
   const prev = () => goTo(current - 1);
   const clearSearch = () => { searchToken++; clearHighlights(); matches = []; current = -1; };
 
-  return { open, close, setZoom, zoomBy: (f) => setZoom(zoom * f), attachGestures, search, next, prev, clearSearch,
+  /* ---------- For markers drawn on top of pages ---------- */
+  const pageDiv = (i) => pages[i]?.div || null;
+
+  // Zoom to z and centre the screen on a point of a page (x, y from 0 to 1).
+  function showPoint(i, x, y, z = Math.max(zoom, 2.5)) {
+    const p = pages[i];
+    if (!p) return;
+    setZoom(z);
+    el.scroll.scrollTo({
+      left: Math.max(0, p.div.offsetLeft + x * p.div.offsetWidth - el.scroll.clientWidth / 2),
+      top: Math.max(0, p.div.offsetTop + y * p.div.offsetHeight - el.scroll.clientHeight / 2),
+    });
+  }
+
+  return { open, close, pageDiv, showPoint, setTapHandler: (fn) => { tapHandler = fn || null; },
+    get pageCount() { return pages.length; }, setZoom, zoomBy: (f) => setZoom(zoom * f), attachGestures, search, next, prev, clearSearch,
     get zoom() { return zoom; } };
 })();

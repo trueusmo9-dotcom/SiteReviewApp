@@ -173,12 +173,12 @@ const Export = (() => {
 
   /* ---------- Backup ---------- */
   async function backup(onProgress = () => {}) {
-    const [projects, visits, folders, photos, settings] = await Promise.all(
-      ['projects', 'visits', 'folders', 'photos', 'settings'].map((s) => DB.all(s)));
+    const [projects, visits, folders, photos, settings, astcTests] = await Promise.all(
+      ['projects', 'visits', 'folders', 'photos', 'settings', 'astcTests'].map((s) => DB.all(s)));
     const files = [{
       name: 'backup.json',
       data: JSON.stringify({ app: 'site-review', format: 1, appVersion: APP_VERSION, exportedAt: new Date().toISOString(),
-        projects, visits, folders, photos, settings }),
+        projects, visits, folders, photos, settings, astcTests }),
     }];
     let i = 0;
     for (const ph of photos) {
@@ -206,6 +206,7 @@ const Export = (() => {
     await DB.putMany('visits', data.visits || []);
     await DB.putMany('folders', data.folders || []);
     await DB.putMany('settings', data.settings || []);
+    await DB.putMany('astcTests', data.astcTests || []);
     const images = [];
     for (const ph of data.photos || []) {
       const full = entries.get(`photos/${ph.id}.jpg`);
